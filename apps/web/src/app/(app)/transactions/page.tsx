@@ -1,20 +1,14 @@
-import { EmptyState } from "@krab/ui-web";
+import { Skeleton } from "@krab/ui-web";
 import type { Metadata } from "next";
-import { PageHeader } from "../page-header";
+import { Suspense } from "react";
+import { TransactionsView } from "./transactions-view";
 
 export const metadata: Metadata = { title: "Transactions" };
 
 export default function Page() {
   return (
-    <>
-      <PageHeader
-        title="Transactions"
-        description="Saisie, recherche et filtres des dépenses et revenus."
-      />
-      <EmptyState
-        title="Bientôt disponible"
-        description="Cette section arrive avec le MVP Web (phase 3)."
-      />
-    </>
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <TransactionsView />
+    </Suspense>
   );
 }

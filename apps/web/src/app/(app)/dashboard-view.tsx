@@ -1,0 +1,386 @@
+"use client";
+
+import { useTRPC } from "@krab/api-client";
+import { percentBasisPoints, sum } from "@krab/domain";
+import { Badge, Card, EmptyState, ProgressBar, Skeleton, Stat, cn } from "@krab/ui-web";
+import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useState } from "react";
+import { MonthSwitcher } from "@/components/month-switcher";
+import { ProjectProgress, ProjectStatusBadge } from "@/components/project-progress";
+import { QueryError } from "@/components/query-error";
+import { CHART_COLORS } from "@/lib/chart";
+import { bpToPercent, currentMonth, formatBp, money } from "@/lib/format";
+import { PageHeader } from "./page-header";
+
+// Recharts mesure le DOM : rendu côté client uniquement.
+const chartFallback = () => <Skeleton className="h-64" />;
+const CategoryDonut = dynamic(() => import("@/components/charts").then((m) => m.CategoryDonut), {
+  ssr: false,
+  loading: chartFallback,
+});
+const PlannedVsActualChart = dynamic(
+  () => import("@/components/charts").then((m) => m.PlannedVsActualChart),
+  { ssr: false, loading: chartFallback },
+);
+const MonthlyLineChart = dynamic(
+  () => import("@/components/charts").then((m) => m.MonthlyLineChart),
+  { ssr: false, loading: chartFallback },
+);
+const AccountBalancesChart = dynamic(
+  () => import("@/components/charts").then((m) => m.AccountBalancesChart),
+  { ssr: false, loading: chartFallback },
+);
+
+function Panel({
+  title,
+  action,
+  children,
+  className,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = `panel-${title.replace(/\W+/g, "-").toLowerCase()}`;
+  return (
+    <section aria-labelledby={id} className={cn("min-w-0", className)}>
+      <Card className="flex h-full flex-col gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id={id} className="text-sm font-semibold">
+            {title}
+          </h2>
+          {action}
+        </div>
+        {children}
+      </Card>
+    </section>
+  );
+}
+
+const muted = (text: string) => <p className="py-8 text-center text-sm text-fg-muted">{text}</p>;
+
+export function DashboardView() {
+  const trpc = useTRPC();
+  const router = useRouter();
+  const [month, setMonth] = useState(currentMonth());
+
+  const stats = useQuery(trpc.stats.month.queryOptions({ month }));
+  const budget = useQuery(trpc.budget.get.queryOptions({ month }));
+  const evolution = useQuery(trpc.stats.evolution.queryOptions({ endMonth: month, months: 12 }));
+  const netWorth = useQuery(trpc.account.netWorth.queryOptions());
+  const accounts = useQuery(trpc.account.list.queryOptions());
+  const projects = useQuery(trpc.project.list.queryOptions());
+
+  const s = stats.data;
+  const b = budget.data;
+  const expenseTotal = s ? sum(s.byCategory.map((c) => c.amount)) : 0n;
+  const budgetBp = b
+    ? percentBasisPoints(b.summary.variableConsumed, b.summary.variablePlanned)
+    : 0n;
+  const alerts = b?.lines.filter(
+    (l) => (l.group === "variable" || l.group === "fixed") && l.status !== "ok",
+  );
+  const activeProjects = projects.data?.filter((p) => p.status === "active") ?? [];
+  const noAccounts = accounts.data?.length === 0;
+
+  return (
+    <>
+      <PageHeader
+        title="Tableau de bord"
+        description="Vue d'ensemble de tes finances."
+        action={<MonthSwitcher month={month} onChange={setMonth} />}
+      />
+
+      {noAccounts ? (
+        <EmptyState
+          title="Bienvenue sur Krab Finance"
+          description="Commence par ajouter ton compte courant et tes livrets : ton tableau de bord se remplira au fil de tes saisies."
+          action={
+            <Link href="/comptes" className="text-sm font-medium text-primary hover:underline">
+              Ajouter un compte
+            </Link>
+          }
+        />
+      ) : null}
+
+      {stats.error ? <QueryError error={stats.error} what="les statistiques" /> : null}
+
+      <section
+        className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-4", noAccounts && "mt-6")}
+        aria-label="Indicateurs du mois"
+      >
+        {netWorth.isPending ? (
+          <Skeleton className="h-28" />
+        ) : (
+          <Stat
+            label="Patrimoine total"
+            value={money(netWorth.data?.total ?? 0n)}
+            hint="Aujourd'hui, tous comptes inclus"
+          />
+        )}
+        {s ? (
+          <>
+            <Stat label="Revenus du mois" value={money(s.income)} tone="income" />
+            <Stat
+              label="Dépenses du mois"
+              value={money(s.expense)}
+              tone="expense"
+              hint="Remboursements déduits"
+            />
+            <Stat
+              label="Capacité d'épargne"
+              value={money(s.savingsCapacity)}
+              tone={s.savingsCapacity < 0n ? "expense" : undefined}
+              hint={`Épargne transférée : ${money(s.savings)}`}
+            />
+          </>
+        ) : (
+          <>
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+          </>
+        )}
+      </section>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Panel
+          title="Budget du mois"
+          action={
+            <Link
+              href={`/budgets?month=${month}`}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Voir le budget
+            </Link>
+          }
+        >
+          {budget.isPending ? (
+            <Skeleton className="h-32" />
+          ) : !b ? (
+            <div className="flex flex-col items-start gap-2 text-sm text-fg-muted">
+              <p>Aucun budget pour ce mois.</p>
+              <Link
+                href={`/budgets?month=${month}`}
+                className="font-medium text-primary hover:underline"
+              >
+                Préparer le budget
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div>
+                <div className="flex items-baseline justify-between">
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {money(b.summary.leftToSpend)}
+                  </p>
+                  <p className="text-xs text-fg-muted">reste à dépenser</p>
+                </div>
+                <ProgressBar
+                  className="mt-2"
+                  percent={bpToPercent(budgetBp)}
+                  tone={b.summary.variableConsumed > b.summary.variablePlanned ? "over" : "ok"}
+                  label={`Enveloppes variables consommées à ${formatBp(budgetBp)}`}
+                />
+                <p className="mt-1.5 text-xs text-fg-muted tabular-nums">
+                  {money(b.summary.variableConsumed)} consommés sur{" "}
+                  {money(b.summary.variablePlanned)} · {formatBp(budgetBp)}
+                </p>
+              </div>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt className="text-xs text-fg-muted">Reste à vivre</dt>
+                  <dd className="font-medium tabular-nums">{money(b.summary.resteAVivre)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-fg-muted">Hors budget</dt>
+                  <dd className="font-medium tabular-nums">{money(b.summary.unbudgeted)}</dd>
+                </div>
+              </dl>
+              {alerts?.length ? (
+                <ul
+                  className="flex flex-col gap-1.5 border-t border-border pt-3"
+                  aria-label="Alertes"
+                >
+                  {alerts.map((l) => (
+                    <li key={l.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate">{l.name}</span>
+                      <Badge tone={l.status === "over" ? "expense" : "warning"}>
+                        {l.status === "over" ? "Dépassé" : formatBp(l.consumedBp)}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Dépenses par catégorie" className="lg:col-span-2">
+          {!s ? (
+            <Skeleton className="h-64" />
+          ) : s.byCategory.length === 0 ? (
+            muted("Aucune dépense ce mois-ci.")
+          ) : (
+            <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <CategoryDonut
+                data={s.byCategory}
+                onSelect={(id) =>
+                  id && router.push(`/transactions?month=${month}&categoryId=${id}`)
+                }
+              />
+              <ul className="flex flex-col gap-1 text-sm">
+                {s.byCategory.map((c) => {
+                  const bp = percentBasisPoints(c.amount, expenseTotal);
+                  const content = (
+                    <>
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ background: c.color }}
+                        aria-hidden
+                      />
+                      <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                      <span className="text-xs text-fg-muted tabular-nums">{formatBp(bp)}</span>
+                      <span className="w-24 text-right font-medium tabular-nums">
+                        {money(c.amount)}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={c.categoryId ?? "none"}>
+                      {c.categoryId ? (
+                        <Link
+                          href={`/transactions?month=${month}&categoryId=${c.categoryId}`}
+                          className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-2 px-2 py-1.5">{content}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Panel title="Prévu et réel par enveloppe">
+          {budget.isPending ? (
+            <Skeleton className="h-64" />
+          ) : !b || b.lines.filter((l) => l.group !== "income").length === 0 ? (
+            muted("Aucune enveloppe de dépense pour ce mois.")
+          ) : (
+            <PlannedVsActualChart
+              data={b.lines
+                .filter((l) => l.group !== "income")
+                .map((l) => ({ name: l.name, planned: l.available, consumed: l.consumed }))}
+            />
+          )}
+        </Panel>
+        <Panel title="Revenus, dépenses et épargne sur 12 mois">
+          {evolution.isPending ? (
+            <Skeleton className="h-64" />
+          ) : evolution.error ? (
+            <QueryError error={evolution.error} what="l'évolution" />
+          ) : (
+            <MonthlyLineChart
+              label="Évolution mensuelle des revenus, dépenses et de l'épargne"
+              data={evolution.data}
+              series={[
+                { key: "income", label: "Revenus", color: CHART_COLORS.income },
+                { key: "expense", label: "Dépenses", color: CHART_COLORS.expense },
+                { key: "savings", label: "Épargne", color: CHART_COLORS.transfer },
+              ]}
+            />
+          )}
+        </Panel>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Panel title="Évolution du patrimoine">
+          {evolution.isPending ? (
+            <Skeleton className="h-64" />
+          ) : evolution.data ? (
+            <MonthlyLineChart
+              label="Patrimoine en fin de mois sur 12 mois"
+              data={evolution.data}
+              series={[{ key: "netWorth", label: "Patrimoine", color: CHART_COLORS.primary }]}
+              height={220}
+            />
+          ) : null}
+        </Panel>
+        <Panel
+          title="Soldes par compte"
+          action={
+            <Link href="/comptes" className="text-xs font-medium text-primary hover:underline">
+              Gérer les comptes
+            </Link>
+          }
+        >
+          {accounts.isPending ? (
+            <Skeleton className="h-40" />
+          ) : accounts.data?.length ? (
+            <AccountBalancesChart
+              data={accounts.data.map((a) => ({
+                name: a.name,
+                color: a.color,
+                balance: a.currentBalance,
+              }))}
+            />
+          ) : (
+            muted("Aucun compte.")
+          )}
+        </Panel>
+      </div>
+
+      <section className="mt-6" aria-labelledby="projects-title">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="projects-title" className="text-sm font-semibold">
+            Projets en cours
+          </h2>
+          <Link href="/projets" className="text-xs font-medium text-primary hover:underline">
+            Tous les projets
+          </Link>
+        </div>
+        {projects.isPending ? (
+          <Skeleton className="h-24" />
+        ) : activeProjects.length === 0 ? (
+          <Card className="text-sm text-fg-muted">
+            Aucun projet en cours.{" "}
+            <Link href="/projets" className="font-medium text-primary hover:underline">
+              Créer un projet
+            </Link>
+          </Card>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {activeProjects.map((p) => (
+              <li key={p.id}>
+                <Link
+                  href={`/projets/${p.id}`}
+                  className="block rounded-xl border border-border bg-surface p-4 transition hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="truncate font-medium">{p.name}</p>
+                    <ProjectStatusBadge status={p.status} />
+                  </div>
+                  <ProjectProgress project={p} />
+                  <p className="mt-1.5 text-xs text-fg-muted tabular-nums">
+                    {money(p.spent)} sur {money(p.target)} · {formatBp(p.progressBp)}
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

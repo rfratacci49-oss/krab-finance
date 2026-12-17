@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
-      <main className="flex-1 px-5 pt-6 pb-24 md:px-10 md:py-8">
+      <main className="min-w-0 flex-1 px-5 pt-6 pb-24 md:px-10 md:py-8">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
     </div>
