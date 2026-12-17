@@ -31,4 +31,4 @@ pnpm --filter @krab/e2e e2e
 
 ## État actuel (phase 2)
 
-62 tests unitaires et d'intégration + 1 test e2e, tous verts.
+67 tests unitaires et d'intégration + 1 test e2e, tous verts.

@@ -49,7 +49,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - name: Vérifier que les migrations sont à jour avec le schéma
-        run: pnpm db:generate && git diff --exit-code packages/db/migrations
+        run: |
+          pnpm db:generate
+          test -z "$(git status --porcelain packages/db/migrations)" || (git status packages/db/migrations; exit 1)
       - run: pnpm test
 
   build:
@@ -87,6 +89,7 @@ jobs:
       TRUSTED_ORIGINS: http://localhost:3000
       NEXT_PUBLIC_API_URL: http://localhost:3001
       NEXT_TELEMETRY_DISABLED: 1
+      NODE_ENV: development
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

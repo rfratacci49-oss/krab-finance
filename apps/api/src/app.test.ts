@@ -2,7 +2,7 @@
  * Tests d'intégration API : inscription, session, comptes, isolation entre utilisateurs.
  * Nécessite DATABASE_URL vers une base migrée.
  */
-import { createDb } from "@krab/db";
+import { createDb, schema } from "@krab/db";
 import superjson from "superjson";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
@@ -105,5 +105,24 @@ suite("API", () => {
     expect(bobList.data).toEqual([]);
     const bobArchive = await call(bob.cookie, "account.archive", { id }, true);
     expect(bobArchive.status).toBe(404);
+  });
+
+  it("refuse de rattacher un compte à la banque d'un autre utilisateur", async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    const [inst] = await db
+      .insert(schema.institution)
+      .values({
+        userId: ((await call(alice.cookie, "me")).data as { id: string }).id,
+        name: "Banque d'Alice",
+      })
+      .returning();
+    const res = await call(
+      bob.cookie,
+      "account.create",
+      { name: "Compte", type: "checking", openingDate: "2026-01-01", institutionId: inst!.id },
+      true,
+    );
+    expect(res.status).toBe(404);
   });
 });

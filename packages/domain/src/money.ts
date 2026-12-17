@@ -20,7 +20,15 @@ export class MoneyParseError extends Error {
  * Accepte « 12 », « 12,5 », « 12.50 », « 1 234,56 », « -3,10 ». Refuse plus de 2 décimales.
  */
 export function parseMoney(input: string): Cents {
-  const cleaned = input.trim().replace(/[\s\u00a0\u202f€]/g, "");
+  const trimmed = input.trim().replace(/\s*€$/, "");
+  // Séparateurs de milliers autorisés uniquement par groupes de 3 chiffres (« 1 234 567,89 »).
+  if (
+    /[\s\u00a0\u202f]/.test(trimmed) &&
+    !/^[+-]?\d{1,3}([\s\u00a0\u202f]\d{3})+([.,]\d{1,2})?$/.test(trimmed)
+  ) {
+    throw new MoneyParseError(input);
+  }
+  const cleaned = trimmed.replace(/[\s\u00a0\u202f]/g, "");
   const match = /^([+-]?)(\d+)(?:[.,](\d{1,2}))?$/.exec(cleaned);
   if (!match) throw new MoneyParseError(input);
   const [, sign, units, decimals = ""] = match;

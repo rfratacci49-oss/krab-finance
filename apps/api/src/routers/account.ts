@@ -1,11 +1,40 @@
-import { and, asc, eq, isNull, schema } from "@krab/db";
+import { type Database, and, asc, eq, isNull, ne, schema } from "@krab/db";
 import { sum } from "@krab/domain";
 import { accountCreateInput, accountUpdateInput, idInput } from "@krab/validation";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../trpc";
 
-const { account } = schema;
+const { account, institution } = schema;
+
+/** Une clé étrangère fournie par le client doit appartenir à l'utilisateur. */
+async function assertOwnInstitution(
+  db: Database,
+  userId: string,
+  institutionId: string | null | undefined,
+) {
+  if (!institutionId) return;
+  const [found] = await db
+    .select({ id: institution.id })
+    .from(institution)
+    .where(
+      and(
+        eq(institution.id, institutionId),
+        eq(institution.userId, userId),
+        isNull(institution.deletedAt),
+      ),
+    );
+  if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Banque introuvable" });
+}
+
+/** Compte modifiable : appartient à l'utilisateur, ni supprimé ni archivé. */
+const editable = (id: string, userId: string) =>
+  and(
+    eq(account.id, id),
+    eq(account.userId, userId),
+    isNull(account.deletedAt),
+    isNull(account.archivedAt),
+  );
 
 export const accountRouter = router({
   list: protectedProcedure
@@ -42,6 +71,7 @@ export const accountRouter = router({
   }),
 
   create: protectedProcedure.input(accountCreateInput).mutation(async ({ ctx, input }) => {
+    await assertOwnInstitution(ctx.db, ctx.userId, input.institutionId);
     return ctx.db.transaction(async (tx) => {
       if (input.isDefault) {
         await tx.update(account).set({ isDefault: false }).where(eq(account.userId, ctx.userId));
@@ -56,16 +86,20 @@ export const accountRouter = router({
 
   update: protectedProcedure.input(accountUpdateInput).mutation(async ({ ctx, input }) => {
     const { id, ...values } = input;
+    await assertOwnInstitution(ctx.db, ctx.userId, values.institutionId);
     return ctx.db.transaction(async (tx) => {
-      if (values.isDefault) {
-        await tx.update(account).set({ isDefault: false }).where(eq(account.userId, ctx.userId));
-      }
       const [updated] = await tx
         .update(account)
         .set(values)
-        .where(and(eq(account.id, id), eq(account.userId, ctx.userId)))
+        .where(editable(id, ctx.userId))
         .returning();
       if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Compte introuvable" });
+      if (values.isDefault) {
+        await tx
+          .update(account)
+          .set({ isDefault: false })
+          .where(and(eq(account.userId, ctx.userId), ne(account.id, id)));
+      }
       return updated;
     });
   }),
@@ -74,7 +108,7 @@ export const accountRouter = router({
     const [archived] = await ctx.db
       .update(account)
       .set({ archivedAt: new Date(), isDefault: false })
-      .where(and(eq(account.id, input.id), eq(account.userId, ctx.userId)))
+      .where(editable(input.id, ctx.userId))
       .returning();
     if (!archived) throw new TRPCError({ code: "NOT_FOUND", message: "Compte introuvable" });
     return archived;

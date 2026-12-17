@@ -19,6 +19,12 @@ describe("ligne de budget", () => {
     expect(s.status).toBe("over");
     expect(s.remaining).toBe(-2050n);
   });
+  it("report négatif (dépassement reporté) qui rend le disponible négatif", () => {
+    const s = budgetLineState({ planned: m("50"), consumed: m("0"), carryOver: m("-80") });
+    expect(s.available).toBe(-3000n);
+    expect(s.remaining).toBe(-3000n);
+    expect(s.status).toBe("over");
+  });
   it("report du reliquat", () => {
     expect(
       budgetLineState({ planned: m("100"), consumed: m("50"), carryOver: m("30") }).remaining,

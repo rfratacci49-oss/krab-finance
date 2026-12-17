@@ -13,10 +13,15 @@ const t = initTRPC.context<Context>().create({
   // superjson : sérialise les `bigint` (montants en centimes) sans perte.
   transformer: superjson,
   errorFormatter({ shape, error }) {
+    const internal = error.code === "INTERNAL_SERVER_ERROR";
+    if (internal) console.error(error);
     return {
       ...shape,
+      // Ne jamais renvoyer au client le détail d'une erreur interne (requête SQL, paramètres…).
+      message: internal ? "Erreur interne, réessaie plus tard." : shape.message,
       data: {
         ...shape.data,
+        stack: undefined,
         zodError: error.cause instanceof ZodError ? error.cause.flatten() : null,
       },
     };

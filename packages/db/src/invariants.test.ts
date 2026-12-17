@@ -67,6 +67,21 @@ suite("invariants de la base", () => {
     ).rejects.toThrow();
   });
 
+  it("refuse de déplacer une ventilation vers une autre transaction", async () => {
+    const a = await insertTx(-300n, [-300n]);
+    const b = await insertTx(-200n, [-200n]);
+    const [split] = await db
+      .select()
+      .from(transactionSplit)
+      .where(eq(transactionSplit.transactionId, a.id));
+    await expect(
+      db
+        .update(transactionSplit)
+        .set({ transactionId: b.id })
+        .where(eq(transactionSplit.id, split!.id)),
+    ).rejects.toThrow();
+  });
+
   it("conserve les centimes exacts au-delà de 2^53", async () => {
     const big = -(2n ** 60n);
     const t = await insertTx(big, [big]);

@@ -24,8 +24,9 @@ export class SplitError extends Error {
 }
 
 /** Signe attendu du montant d'une transaction selon son type (saisie toujours positive). */
-export function signedAmount(type: TransactionType, positiveAmount: Cents): Cents {
+export function signedAmount(type: "expense" | "income" | "refund", positiveAmount: Cents): Cents {
   if (positiveAmount <= 0n) throw new SplitError("Le montant doit être strictement positif");
+  // Transferts et ajustements : le sens dépend du compte, il est fixé par le service, pas ici.
   return type === "expense" ? -positiveAmount : positiveAmount;
 }
 

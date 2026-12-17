@@ -14,7 +14,8 @@ const schema = z.object({
         .map((o) => o.trim())
         .filter(Boolean),
     ),
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // Sûr par défaut : sans NODE_ENV explicite, on applique les protections de production.
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -24,5 +25,16 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (!parsed.success) {
     throw new Error(`Configuration invalide :\n${z.prettifyError(parsed.error)}`);
   }
-  return parsed.data;
+  const env = parsed.data;
+  if (env.NODE_ENV === "production") {
+    const insecure = [env.BETTER_AUTH_URL, ...env.TRUSTED_ORIGINS].filter(
+      (u) => u.startsWith("http://") || u.includes("localhost"),
+    );
+    if (insecure.length) {
+      throw new Error(
+        `En production, les URL doivent être en https et publiques : ${insecure.join(", ")}`,
+      );
+    }
+  }
+  return env;
 }

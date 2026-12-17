@@ -27,7 +27,15 @@ export function createAuth(db: Database, env: Env) {
       expiresIn: 60 * 60 * 24 * 30, // 30 jours
       updateAge: 60 * 60 * 24,
     },
-    rateLimit: { enabled: env.NODE_ENV === "production", window: 60, max: 100 },
+    rateLimit: {
+      enabled: env.NODE_ENV === "production",
+      window: 60,
+      max: 100,
+      customRules: {
+        "/sign-in/email": { window: 60, max: 5 },
+        "/sign-up/email": { window: 60, max: 5 },
+      },
+    },
     advanced: {
       useSecureCookies: env.NODE_ENV === "production",
       defaultCookieAttributes: { sameSite: "lax", httpOnly: true },

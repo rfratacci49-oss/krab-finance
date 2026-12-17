@@ -25,7 +25,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
       setError(
         mode === "signin"
           ? "Email ou mot de passe incorrect."
-          : (result.error.message ?? "L'inscription a échoué. Réessaie."),
+          : "L'inscription a échoué. Vérifie l'email et le mot de passe (12 caractères minimum), puis réessaie.",
       );
       return;
     }

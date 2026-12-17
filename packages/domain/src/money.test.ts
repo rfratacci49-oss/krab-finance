@@ -25,9 +25,12 @@ describe("parseMoney", () => {
     expect(parseMoney(input)).toBe(expected);
   });
 
-  it.each(["", "abc", "1,234", "12,", ",5", "1.2.3", "1e3"])("refuse « %s »", (input) => {
-    expect(() => parseMoney(input)).toThrow(MoneyParseError);
-  });
+  it.each(["", "abc", "1,234", "12,", ",5", "1.2.3", "1e3", "1 2 3", "12 34,5"])(
+    "refuse « %s »",
+    (input) => {
+      expect(() => parseMoney(input)).toThrow(MoneyParseError);
+    },
+  );
 
   it("aller-retour exact avec toDecimalString", () => {
     fc.assert(

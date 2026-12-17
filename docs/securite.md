@@ -22,6 +22,8 @@ Données financières personnelles (soldes, transactions, habitudes), identifian
 
 ## À faire (phases suivantes)
 
+Voir aussi `docs/reports/revue-phase2-2026-12-17.md` (points reportés).
+
 - 2FA TOTP et passkeys (US-1.2), déverrouillage biométrique mobile (US-8.1).
 - Content-Security-Policy stricte sur le web.
 - Row Level Security PostgreSQL en défense en profondeur.

@@ -9,7 +9,11 @@ import { type FormEvent, useState } from "react";
 import { money } from "@/lib/format";
 import { PageHeader } from "../page-header";
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Date du jour en heure locale (toISOString donnerait la date UTC, donc parfois la veille). */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 export function AccountsView() {
   const trpc = useTRPC();
@@ -41,6 +45,7 @@ export function AccountsView() {
       ...form,
       initialBalance: form.initialBalance || "0",
       color: form.color || null,
+      note: form.note || null,
     });
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
