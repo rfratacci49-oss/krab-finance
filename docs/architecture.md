@@ -111,9 +111,11 @@ krab-finance/
 | Hors ligne mobile | UUID v7 côté client, `updated_at`/`deleted_at`, Drizzle + SQLite sur l'appareil, endpoint de synchronisation incrémentale |
 | Sauvegardes | Export JSON complet + sauvegarde PostgreSQL |
 
-## 8. Hébergement (à arbitrer)
+## 8. Hébergement
 
-Deux options principales, voir `docs/questions-arbitrage.md` :
+**Décision (17/12/2026) : cloud géré, région UE** (option 1 ci-dessous). Les prestataires précis seront fixés en phase 2.
+
+Options étudiées :
 1. **Cloud géré** (ex. Vercel pour le web, Railway/Fly/Render pour l'API, Neon/Supabase pour PostgreSQL, région UE) : simple, quelques €/mois, sauvegardes incluses.
 2. **Auto-hébergé** (Docker Compose sur un serveur ou NAS personnel) : maîtrise totale des données, plus de maintenance.
 

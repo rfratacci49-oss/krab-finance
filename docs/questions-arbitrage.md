@@ -6,7 +6,7 @@ Les questions marquées ⭐ bloquent le démarrage de la phase 2. Pour chacune, 
 | # | Question | Recommandation |
 |---|---|---|
 | ⭐ A1 | Valides-tu la stack : monorepo TypeScript, Next.js (web), Expo (mobile), API Hono + tRPC, PostgreSQL + Drizzle, Better Auth ? | Oui (voir `docs/architecture.md` et ADR 0001-0007) |
-| ⭐ A2 | Hébergement : cloud géré (Vercel + Neon/Railway, région UE, ~0-15 €/mois) ou auto-hébergé (Docker sur un serveur / NAS à toi) ? | Cloud géré pour démarrer ; tout reste conteneurisé et portable |
+| ✅ A2 | Hébergement : cloud géré (Vercel + Neon/Railway, région UE, ~0-15 €/mois) ou auto-hébergé (Docker sur un serveur / NAS à toi) ? | **Décidé le 17/12/2026 : cloud géré, région UE** |
 | A3 | Application mobile : usage perso via **Expo Go / build interne** d'abord, ou publication sur l'App Store / Play Store (comptes développeur payants : 99 $/an Apple, 25 $ Google) ? | Build interne d'abord ; iPhone ou Android ? |
 | A4 | Un seul utilisateur (toi) au départ, ou partage avec un·e conjoint·e / foyer dès le MVP ? | Un seul utilisateur, modèle prêt pour le multi |
 | A5 | Développement sur ta machine Windows (`J:\Krab Industries\Krab Finance`) ou uniquement via les sessions cloud + GitHub ? | Les deux possibles ; Docker Desktop requis en local |
