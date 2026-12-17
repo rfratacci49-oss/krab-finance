@@ -164,7 +164,7 @@ suite("scénario financier", () => {
     expect(line("Courses").consumed).toBe(3000n); // 40 - 10 remboursés
     expect(line("Courses").remaining).toBe(22000n);
     expect(line("Logement").consumed).toBe(54000n); // via la sous-catégorie Loyer
-    expect(line("Logement").status).toBe("warning");
+    expect(line("Logement").status).toBe("ok"); // charge fixe payée : pas d'alerte
     expect(line("Vacances").consumed).toBe(2000n);
     expect(line("Épargne").consumed).toBe(10000n);
     expect(line("Salaire").consumed).toBe(125000n);

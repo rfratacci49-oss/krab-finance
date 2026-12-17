@@ -121,6 +121,10 @@ export async function getBudget(db: Db, userId: string, month: string) {
       consumed: consumed.get(line.id) ?? 0n,
       carryOver: carry.get(line.id) ?? 0n,
     });
+    // L'alerte « bientôt épuisé » n'a de sens que pour les enveloppes de dépenses variables :
+    // une charge fixe payée à 100 % est normale, un revenu ou une épargne au-delà du prévu est une bonne nouvelle.
+    if (group === "income" || group === "savings") state.status = "ok";
+    if (group === "fixed" && state.status === "warning") state.status = "ok";
     return {
       ...line,
       group,
