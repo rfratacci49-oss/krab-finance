@@ -39,22 +39,29 @@ export function toDecimalString(cents: Cents): string {
 
 export interface FormatOptions {
   currency?: Currency;
-  locale?: string;
   signDisplay?: "auto" | "always" | "exceptZero" | "never";
 }
 
-/** Formate pour l'affichage (fr-FR : « 1 234,50 € »). */
+/**
+ * Formate pour l'affichage (fr-FR : « 1 234,50 € »).
+ * Implémentation sans Intl ni flottant : résultat identique sur Node, navigateurs et Hermes (mobile).
+ * Espaces : U+202F (milliers) et U+00A0 (avant le symbole), comme Intl en fr-FR.
+ */
 export function formatMoney(cents: Cents, options: FormatOptions = {}): string {
-  const { currency = "EUR", locale = "fr-FR", signDisplay = "auto" } = options;
-  const formatter = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency,
-    signDisplay,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  // Intl accepte une chaîne décimale exacte : aucune conversion en flottant.
-  return formatter.format(toDecimalString(cents) as unknown as number);
+  const { currency = "EUR", signDisplay = "auto" } = options;
+  const negative = cents < 0n;
+  const [units, decimals] = toDecimalString(negative ? -cents : cents).split(".") as [string, string];
+  const grouped = units.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+  const symbol = currency === "EUR" ? "€" : currency;
+  const sign =
+    signDisplay === "never"
+      ? ""
+      : negative
+        ? "-"
+        : signDisplay === "always" || (signDisplay === "exceptZero" && cents !== 0n)
+          ? "+"
+          : "";
+  return `${sign}${grouped},${decimals}\u00a0${symbol}`;
 }
 
 export function sum(values: readonly Cents[]): Cents {

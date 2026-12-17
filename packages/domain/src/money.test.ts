@@ -43,6 +43,16 @@ describe("formatMoney", () => {
     expect(nbsp(formatMoney(123456n))).toBe("1 234,56 €");
     expect(nbsp(formatMoney(-5n))).toBe("-0,05 €");
   });
+  it("affiche le signe si demandé", () => {
+    expect(nbsp(formatMoney(1250n, { signDisplay: "always" }))).toBe("+12,50 €");
+    expect(nbsp(formatMoney(0n, { signDisplay: "exceptZero" }))).toBe("0,00 €");
+  });
+  it("produit le même résultat qu'Intl fr-FR", () => {
+    const intl = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+    for (const c of [0n, 5n, 123456n, -987654321n, 100000000n]) {
+      expect(formatMoney(c)).toBe(intl.format(toDecimalString(c) as unknown as number));
+    }
+  });
   it("reste exact pour de très grands montants", () => {
     expect(nbsp(formatMoney(900719925474099199n))).toBe("9 007 199 254 740 991,99 €");
   });

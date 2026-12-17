@@ -1,0 +1,39 @@
+{
+  "name": "@krab/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/expo": "1.7.30",
+    "@krab/api-client": "workspace:*",
+    "@krab/design-tokens": "workspace:*",
+    "@krab/domain": "workspace:*",
+    "@krab/validation": "workspace:*",
+    "@tanstack/react-query": "5.108.8",
+    "better-auth": "1.7.30",
+    "expo": "58.1.4",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.17",
+    "expo-network": "~58.0.6",
+    "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@krab/api": "workspace:*",
+    "@krab/config": "workspace:*",
+    "@types/react": "19.3.4"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "@krab/config/tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM"],
+    "types": [],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["app", "src", "expo-env.d.ts"]
+}
