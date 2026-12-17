@@ -67,3 +67,137 @@ export const accountUpdateInput = accountCreateInput
   .extend({ id: z.uuid() });
 
 export const idInput = z.object({ id: z.uuid() });
+
+// ── Transactions ─────────────────────────────────────────────────────────────
+export const splitInput = z.object({
+  amount: positiveMoneyInput,
+  categoryId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
+  projectCategoryId: z.uuid().nullish(),
+  note: z.string().max(500).nullish(),
+});
+
+const transactionBase = z.object({
+  type: z.enum(["expense", "income", "refund"]),
+  accountId: z.uuid(),
+  /** Toujours positif : le type donne le sens. */
+  amount: positiveMoneyInput,
+  date: isoDate,
+  label: z.string().trim().min(1, "Le libellé est requis").max(140),
+  payee: z.string().trim().max(140).nullish(),
+  categoryId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
+  projectCategoryId: z.uuid().nullish(),
+  /** Ventilation détaillée ; absente = une seule ventilation (catégorie / projet ci-dessus). */
+  splits: z.array(splitInput).min(1).max(20).optional(),
+  paymentMethodId: z.uuid().nullish(),
+  refundOfId: z.uuid().nullish(),
+  status: z.enum(["planned", "pending", "cleared"]).default("cleared"),
+  isExceptional: z.boolean().default(false),
+  note: z.string().max(1000).nullish(),
+});
+
+export const transactionCreateInput = transactionBase;
+export type TransactionCreateInput = z.input<typeof transactionCreateInput>;
+export const transactionUpdateInput = transactionBase.extend({ id: z.uuid() });
+
+export const transferCreateInput = z
+  .object({
+    fromAccountId: z.uuid(),
+    toAccountId: z.uuid(),
+    amount: positiveMoneyInput,
+    date: isoDate,
+    label: z.string().trim().min(1).max(140).default("Virement interne"),
+    note: z.string().max(1000).nullish(),
+  })
+  .refine((t) => t.fromAccountId !== t.toAccountId, {
+    message: "Choisis deux comptes différents",
+    path: ["toAccountId"],
+  });
+
+export const balanceAdjustmentInput = z.object({
+  accountId: z.uuid(),
+  /** Solde réel constaté (peut être négatif). */
+  targetBalance: moneyInput,
+  date: isoDate,
+  note: z.string().max(1000).nullish(),
+});
+
+export const transactionListInput = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  accountId: z.uuid().optional(),
+  categoryId: z.uuid().optional(),
+  projectId: z.uuid().optional(),
+  types: z.array(z.enum(["expense", "income", "refund", "transfer", "adjustment"])).optional(),
+  search: z.string().trim().max(100).optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+
+// ── Catégories ───────────────────────────────────────────────────────────────
+export const categoryCreateInput = z.object({
+  name: z.string().trim().min(1, "Le nom est requis").max(60),
+  kind: z.enum(["expense", "income"]),
+  group: z.enum(["fixed", "variable", "savings", "income"]),
+  parentId: z.uuid().nullish(),
+  color: hexColor.nullish(),
+  icon: z.string().max(40).nullish(),
+});
+export const categoryUpdateInput = categoryCreateInput.partial().extend({ id: z.uuid() });
+
+// ── Budgets mensuels ─────────────────────────────────────────────────────────
+export const budgetLineInput = z.object({
+  id: z.uuid().optional(),
+  month: monthKey,
+  name: z.string().trim().min(1, "Le nom est requis").max(80),
+  categoryId: z.uuid().nullish(),
+  accountId: z.uuid().nullish(),
+  planned: moneyInput.refine((v) => v >= 0n, "Le montant doit être positif ou nul"),
+  rollover: z.enum(["none", "carry_remaining", "carry_overspent"]).default("none"),
+  color: hexColor.nullish(),
+  note: z.string().max(500).nullish(),
+});
+export const monthInput = z.object({ month: monthKey });
+
+// ── Projets ──────────────────────────────────────────────────────────────────
+export const PROJECT_STATUSES = ["planned", "active", "completed", "archived"] as const;
+export const PROJECT_STATUS_LABELS: Record<(typeof PROJECT_STATUSES)[number], string> = {
+  planned: "À venir",
+  active: "En cours",
+  completed: "Terminé",
+  archived: "Archivé",
+};
+export const projectCreateInput = z
+  .object({
+    name: z.string().trim().min(1, "Le nom est requis").max(80),
+    description: z.string().max(1000).nullish(),
+    target: moneyInput.refine((v) => v >= 0n, "Le montant doit être positif ou nul"),
+    startDate: isoDate,
+    endDate: isoDate.nullish(),
+    status: z.enum(PROJECT_STATUSES).default("planned"),
+    countsInMonthlyBudget: z.boolean().default(true),
+    color: hexColor.nullish(),
+    categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  })
+  .refine((p) => !p.endDate || p.endDate >= p.startDate, {
+    message: "La date de fin doit suivre la date de début",
+    path: ["endDate"],
+  });
+export const projectUpdateInput = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().max(1000).nullish(),
+  target: moneyInput.refine((v) => v >= 0n).optional(),
+  startDate: isoDate.optional(),
+  endDate: isoDate.nullish(),
+  status: z.enum(PROJECT_STATUSES).optional(),
+  countsInMonthlyBudget: z.boolean().optional(),
+  color: hexColor.nullish(),
+});
+
+// ── Statistiques ─────────────────────────────────────────────────────────────
+export const evolutionInput = z.object({
+  endMonth: monthKey,
+  months: z.number().int().min(1).max(36).default(12),
+});

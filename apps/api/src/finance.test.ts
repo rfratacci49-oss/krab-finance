@@ -1,0 +1,335 @@
+/**
+ * Scénario financier de bout en bout (inspiré du fichier Excel de janvier) :
+ * soldes, transferts, ajustements, remboursements, ventilations, projets, budgets, statistiques.
+ * Nécessite DATABASE_URL vers une base migrée.
+ */
+import { createDb, createDefaultCategories, schema } from "@krab/db";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appRouter } from "./router";
+import type { Context } from "./trpc";
+
+const url = process.env.DATABASE_URL;
+const suite = url ? describe : describe.skip;
+
+suite("scénario financier", () => {
+  const { db, client } = createDb(url);
+  type Caller = ReturnType<typeof appRouter.createCaller>;
+
+  async function newUser(): Promise<{ api: Caller; cat: (name: string) => string }> {
+    const id = `fin-${crypto.randomUUID()}`;
+    await db.insert(schema.user).values({ id, name: "Krab", email: `${id}@example.test` });
+    await createDefaultCategories(db, id);
+    const api = appRouter.createCaller({
+      db,
+      session: { user: { id, name: "Krab", email: "" } },
+    } as unknown as Context);
+    const cats = await api.category.list();
+    return {
+      api,
+      cat: (name) => {
+        const c = cats.find((x) => x.name === name);
+        if (!c) throw new Error(`catégorie ${name}`);
+        return c.id;
+      },
+    };
+  }
+
+  let api: Caller;
+  let cat: (name: string) => string;
+  let courant: string;
+  let livret: string;
+  let vacances: string;
+  let groceries: string;
+
+  beforeAll(async () => {
+    ({ api, cat } = await newUser());
+    courant = (
+      await api.account.create({
+        name: "Courant",
+        type: "checking",
+        initialBalance: "1000",
+        openingDate: "2025-12-01",
+      })
+    ).id;
+    livret = (
+      await api.account.create({
+        name: "Livret A",
+        type: "savings_regulated",
+        openingDate: "2025-12-01",
+      })
+    ).id;
+    vacances = (
+      await api.project.create({
+        name: "Vacances",
+        target: "800",
+        startDate: "2026-01-01",
+        categories: ["Billets"],
+      })
+    ).id;
+
+    const base = { accountId: courant, date: "2026-01-05" } as const;
+    await api.transaction.create({
+      ...base,
+      type: "income",
+      amount: "1250",
+      label: "Salaire",
+      categoryId: cat("Salaire"),
+    });
+    await api.transaction.create({
+      ...base,
+      type: "income",
+      amount: "200",
+      label: "CAF",
+      categoryId: cat("APL"),
+    });
+    await api.transaction.create({
+      ...base,
+      type: "expense",
+      amount: "540",
+      label: "Loyer",
+      categoryId: cat("Loyer"),
+    });
+    groceries = (
+      await api.transaction.create({
+        ...base,
+        date: "2026-01-10",
+        type: "expense",
+        amount: "60",
+        label: "Supermarché",
+        splits: [
+          { amount: "40", categoryId: cat("Courses") },
+          { amount: "20", categoryId: cat("Vacances"), projectId: vacances },
+        ],
+      })
+    ).id;
+    await api.transaction.transfer({
+      fromAccountId: courant,
+      toAccountId: livret,
+      amount: "100",
+      date: "2026-01-06",
+    });
+    await api.transaction.adjustBalance({
+      accountId: livret,
+      targetBalance: "150",
+      date: "2026-01-31",
+    });
+    await api.transaction.create({
+      ...base,
+      date: "2026-01-20",
+      type: "refund",
+      amount: "10",
+      label: "Remboursement",
+      categoryId: cat("Courses"),
+      refundOfId: groceries,
+    });
+
+    for (const [name, category, planned] of [
+      ["Salaire", "Salaire", "1250"],
+      ["Logement", "Logement", "540"],
+      ["Courses", "Courses", "250"],
+      ["Vacances", "Vacances", "100"],
+      ["Épargne", "Épargne", "100"],
+    ] as const) {
+      await api.budget.upsertLine({
+        month: "2026-01",
+        name,
+        categoryId: cat(category),
+        planned,
+        rollover: name === "Courses" ? "carry_remaining" : "none",
+      });
+    }
+  });
+
+  afterAll(() => client.end());
+
+  it("soldes : transferts et ajustements déplacent l'argent, au centime près", async () => {
+    const accounts = await api.account.list();
+    expect(accounts.find((a) => a.id === courant)!.currentBalance).toBe(176000n); // 1000+1250+200-540-60-100+10
+    expect(accounts.find((a) => a.id === livret)!.currentBalance).toBe(15000n); // 100 + ajustement 50
+    expect((await api.account.netWorth()).total).toBe(191000n);
+  });
+
+  it("statistiques : transferts et ajustements exclus, remboursement déduit, ventilation comptée une fois", async () => {
+    const m = await api.stats.month({ month: "2026-01" });
+    expect(m.income).toBe(145000n);
+    expect(m.expense).toBe(59000n); // 540 + 60 - 10
+    expect(m.savingsCapacity).toBe(86000n);
+    expect(m.savings).toBe(10000n); // le transfert seulement, pas l'ajustement
+    expect(m.byCategory.reduce((a, c) => a + c.amount, 0n)).toBe(m.expense);
+  });
+
+  it("budget : consommé, restant, sous-catégories, épargne, reste à vivre", async () => {
+    const b = (await api.budget.get({ month: "2026-01" }))!;
+    const line = (n: string) => b.lines.find((l) => l.name === n)!;
+    expect(line("Courses").consumed).toBe(3000n); // 40 - 10 remboursés
+    expect(line("Courses").remaining).toBe(22000n);
+    expect(line("Logement").consumed).toBe(54000n); // via la sous-catégorie Loyer
+    expect(line("Logement").status).toBe("warning");
+    expect(line("Vacances").consumed).toBe(2000n);
+    expect(line("Épargne").consumed).toBe(10000n);
+    expect(line("Salaire").consumed).toBe(125000n);
+    expect(b.summary.expectedIncome).toBe(125000n);
+    expect(b.summary.resteAVivre).toBe(71000n); // 1250 - 540
+    expect(b.summary.resteAAffecter).toBe(26000n); // 1250 - (540+250+100+100)
+  });
+
+  it("projet : dépensé et avancement", async () => {
+    const p = await api.project.get({ id: vacances });
+    expect(p.spent).toBe(2000n);
+    expect(p.remaining).toBe(78000n);
+    expect(p.progressBp).toBe(250n);
+  });
+
+  it("projet hors budget mensuel : compte dans le projet et les stats, pas dans l'enveloppe", async () => {
+    await api.project.update({ id: vacances, countsInMonthlyBudget: false });
+    const b = (await api.budget.get({ month: "2026-01" }))!;
+    expect(b.lines.find((l) => l.name === "Vacances")!.consumed).toBe(0n);
+    expect((await api.stats.month({ month: "2026-01" })).expense).toBe(59000n);
+    await api.project.update({ id: vacances, countsInMonthlyBudget: true });
+  });
+
+  it("modifier puis supprimer une dépense recalcule soldes et budgets ; la restauration aussi", async () => {
+    const loyer = (await api.transaction.list({ search: "Loyer" })).items[0]!;
+    await api.transaction.update({
+      id: loyer.id,
+      type: "expense",
+      accountId: courant,
+      amount: "600",
+      date: "2026-01-05",
+      label: "Loyer",
+      categoryId: cat("Loyer"),
+    });
+    let b = (await api.budget.get({ month: "2026-01" }))!;
+    expect(b.lines.find((l) => l.name === "Logement")!.status).toBe("over");
+    await api.transaction.delete({ id: loyer.id });
+    b = (await api.budget.get({ month: "2026-01" }))!;
+    expect(b.lines.find((l) => l.name === "Logement")!.consumed).toBe(0n);
+    expect((await api.account.list()).find((a) => a.id === courant)!.currentBalance).toBe(230000n);
+    await api.transaction.restore({ id: loyer.id });
+    await api.transaction.update({
+      id: loyer.id,
+      type: "expense",
+      accountId: courant,
+      amount: "540",
+      date: "2026-01-05",
+      label: "Loyer",
+      categoryId: cat("Loyer"),
+    });
+    expect((await api.account.list()).find((a) => a.id === courant)!.currentBalance).toBe(176000n);
+  });
+
+  it("supprimer un transfert supprime ses deux jambes", async () => {
+    const t = await api.transaction.transfer({
+      fromAccountId: courant,
+      toAccountId: livret,
+      amount: "5",
+      date: "2026-01-07",
+    });
+    await api.transaction.delete({ id: t.legs[0]!.id });
+    const list = await api.transaction.list({ types: ["transfer"] });
+    expect(list.items.some((i) => i.transferId === t.transferId)).toBe(false);
+    expect((await api.account.netWorth()).total).toBe(191000n);
+  });
+
+  it("reprendre le mois précédent copie les lignes et reporte le reliquat", async () => {
+    const r = await api.budget.copyFromPrevious({ month: "2026-02" });
+    expect(r.copied).toBe(5);
+    const feb = (await api.budget.get({ month: "2026-02" }))!;
+    const courses = feb.lines.find((l) => l.name === "Courses")!;
+    expect(courses.carryOver).toBe(22000n);
+    expect(courses.available).toBe(47000n);
+    expect(feb.lines.find((l) => l.name === "Vacances")!.carryOver).toBe(0n);
+    // Une deuxième copie n'ajoute pas de doublon
+    expect((await api.budget.copyFromPrevious({ month: "2026-02" })).copied).toBe(0);
+  });
+
+  it("une dépense datée du 31/01 compte en janvier, pas en février", async () => {
+    await api.transaction.create({
+      type: "expense",
+      accountId: courant,
+      amount: "7",
+      date: "2026-01-31",
+      label: "Boulangerie",
+      categoryId: cat("Courses"),
+    });
+    expect((await api.stats.month({ month: "2026-02" })).expense).toBe(0n);
+    expect((await api.stats.month({ month: "2026-01" })).expense).toBe(59700n);
+  });
+
+  it("évolution : patrimoine en fin de mois", async () => {
+    const evo = await api.stats.evolution({ endMonth: "2026-01", months: 2 });
+    expect(evo.map((e) => e.month)).toEqual(["2025-12", "2026-01"]);
+    expect(evo[0]!.netWorth).toBe(100000n);
+    expect(evo[1]!.netWorth).toBe(190300n);
+  });
+
+  it("refuse une ventilation déséquilibrée et une catégorie de mauvais type", async () => {
+    await expect(
+      api.transaction.create({
+        type: "expense",
+        accountId: courant,
+        amount: "10",
+        date: "2026-01-02",
+        label: "X",
+        splits: [{ amount: "4", categoryId: cat("Courses") }, { amount: "5" }],
+      }),
+    ).rejects.toThrow(/ventilations/);
+    await expect(
+      api.transaction.create({
+        type: "income",
+        accountId: courant,
+        amount: "10",
+        date: "2026-01-02",
+        label: "X",
+        categoryId: cat("Courses"),
+      }),
+    ).rejects.toThrow(/catégorie de revenu/);
+  });
+
+  it("isole les utilisateurs : impossible d'utiliser le compte, la catégorie ou le projet d'un autre", async () => {
+    const other = await newUser();
+    const own = (
+      await other.api.account.create({ name: "Mien", type: "checking", openingDate: "2026-01-01" })
+    ).id;
+    await expect(
+      other.api.transaction.create({
+        type: "expense",
+        accountId: courant,
+        amount: "1",
+        date: "2026-01-02",
+        label: "X",
+      }),
+    ).rejects.toThrow(/introuvable/);
+    await expect(
+      other.api.transaction.create({
+        type: "expense",
+        accountId: own,
+        amount: "1",
+        date: "2026-01-02",
+        label: "X",
+        categoryId: cat("Courses"),
+      }),
+    ).rejects.toThrow(/introuvable/);
+    await expect(
+      other.api.transaction.create({
+        type: "expense",
+        accountId: own,
+        amount: "1",
+        date: "2026-01-02",
+        label: "X",
+        projectId: vacances,
+      }),
+    ).rejects.toThrow(/introuvable/);
+    await expect(
+      other.api.transaction.transfer({
+        fromAccountId: own,
+        toAccountId: livret,
+        amount: "1",
+        date: "2026-01-02",
+      }),
+    ).rejects.toThrow(/introuvable/);
+    await expect(other.api.project.get({ id: vacances })).rejects.toThrow(/introuvable/);
+    expect((await other.api.transaction.list({})).items).toEqual([]);
+    expect(await other.api.budget.get({ month: "2026-01" })).toBeNull();
+  });
+});
