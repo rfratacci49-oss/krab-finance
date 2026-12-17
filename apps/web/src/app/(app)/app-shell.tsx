@@ -16,11 +16,11 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut, useSession } from "@/lib/auth-client";
 
 const nav = [
-  { href: "/", label: "Tableau de bord", Icon: LayoutDashboard },
-  { href: "/comptes", label: "Comptes", Icon: Wallet },
-  { href: "/transactions", label: "Transactions", Icon: ReceiptText },
-  { href: "/budgets", label: "Budgets", Icon: PiggyBank },
-  { href: "/projets", label: "Projets", Icon: FolderKanban },
+  { href: "/", label: "Tableau de bord", short: "Accueil", Icon: LayoutDashboard },
+  { href: "/comptes", label: "Comptes", short: "Comptes", Icon: Wallet },
+  { href: "/transactions", label: "Transactions", short: "Transactions", Icon: ReceiptText },
+  { href: "/budgets", label: "Budgets", short: "Budgets", Icon: PiggyBank },
+  { href: "/projets", label: "Projets", short: "Projets", Icon: FolderKanban },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -64,11 +64,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
           <ThemeToggle />
           <button
+            type="button"
             onClick={async () => {
               await signOut();
               router.replace("/connexion");
             }}
-            className="rounded-md p-2 text-fg-muted hover:bg-surface-muted hover:text-fg"
+            className="rounded-md p-2 text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary"
             aria-label="Se déconnecter"
             title="Se déconnecter"
           >
@@ -80,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-border bg-surface/95 py-1.5 backdrop-blur md:hidden"
         aria-label="Navigation principale (mobile)"
       >
-        {nav.map(({ href, label, Icon }) => {
+        {nav.map(({ href, short, Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
@@ -93,12 +94,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             >
               <Icon className="size-5" aria-hidden />
-              {label.split(" ")[0]}
+              {short}
             </Link>
           );
         })}
       </nav>
-      <main className="flex-1 px-5 pt-6 pb-24 md:px-10 md:py-8">
+      <main className="min-w-0 flex-1 px-5 pt-6 pb-24 md:px-10 md:py-8">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
     </div>

@@ -2,18 +2,25 @@
 
 import { useTRPC } from "@krab/api-client";
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, accountCreateInput } from "@krab/validation";
-import { Button, Card, EmptyState, SelectField, Skeleton, TextField } from "@krab/ui-web";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  SelectField,
+  Sheet,
+  Skeleton,
+  TextField,
+} from "@krab/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Plus } from "lucide-react";
+import { Archive, ArrowRightLeft, Plus, Scale } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { money } from "@/lib/format";
+import { AdjustBalanceForm } from "@/components/adjust-balance-form";
+import { TransferForm } from "@/components/transfer-form";
+import { money, todayIso as today } from "@/lib/format";
+import type { Account } from "@/lib/types";
 import { PageHeader } from "../page-header";
-
-/** Date du jour en heure locale (toISOString donnerait la date UTC, donc parfois la veille). */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 export function AccountsView() {
   const trpc = useTRPC();
@@ -21,6 +28,9 @@ export function AccountsView() {
   const accounts = useQuery(trpc.account.list.queryOptions());
   const [formOpen, setFormOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [adjusting, setAdjusting] = useState<Account | null>(null);
+  const [transferFrom, setTransferFrom] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState<Account | null>(null);
 
   const invalidate = () =>
     Promise.all([
@@ -36,7 +46,14 @@ export function AccountsView() {
       },
     }),
   );
-  const archive = useMutation(trpc.account.archive.mutationOptions({ onSuccess: invalidate }));
+  const archive = useMutation(
+    trpc.account.archive.mutationOptions({
+      onSuccess: async () => {
+        setArchiving(null);
+        await invalidate();
+      },
+    }),
+  );
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -61,9 +78,18 @@ export function AccountsView() {
         title="Comptes"
         description="Comptes courants, livrets, épargne et autres supports."
         action={
-          <Button onClick={() => setFormOpen((v) => !v)} aria-expanded={formOpen}>
-            <Plus className="size-4" aria-hidden /> Nouveau compte
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setTransferFrom("")}
+              disabled={(accounts.data?.length ?? 0) < 2}
+            >
+              <ArrowRightLeft className="size-4" aria-hidden /> Transférer
+            </Button>
+            <Button onClick={() => setFormOpen((v) => !v)} aria-expanded={formOpen}>
+              <Plus className="size-4" aria-hidden /> Nouveau compte
+            </Button>
+          </div>
         }
       />
 
@@ -137,25 +163,88 @@ export function AccountsView() {
                 aria-hidden
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{a.name}</p>
+                <Link
+                  href={`/transactions?all=1&accountId=${a.id}`}
+                  className="truncate font-medium hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {a.name}
+                </Link>
                 <p className="text-xs text-fg-muted">{ACCOUNT_TYPE_LABELS[a.type]}</p>
               </div>
               <p className="font-semibold tabular-nums">{money(a.currentBalance)}</p>
-              <Button
-                variant="ghost"
-                aria-label={`Archiver ${a.name}`}
-                title="Archiver"
-                onClick={() => {
-                  if (window.confirm(`Archiver « ${a.name} » ? Son historique sera conservé.`))
-                    archive.mutate({ id: a.id });
-                }}
-              >
-                <Archive className="size-4" aria-hidden />
-              </Button>
+              <div className="flex items-center gap-0.5">
+                <Button
+                  variant="ghost"
+                  className="px-2.5"
+                  aria-label={`Ajuster le solde de ${a.name}`}
+                  title="Ajuster le solde"
+                  onClick={() => setAdjusting(a)}
+                >
+                  <Scale className="size-4" aria-hidden />
+                  <span className="hidden lg:inline">Ajuster le solde</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="px-2.5"
+                  aria-label={`Transférer depuis ${a.name}`}
+                  title="Transférer depuis ce compte"
+                  disabled={accounts.data.length < 2}
+                  onClick={() => setTransferFrom(a.id)}
+                >
+                  <ArrowRightLeft className="size-4" aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="px-2.5"
+                  aria-label={`Archiver ${a.name}`}
+                  title="Archiver"
+                  onClick={() => setArchiving(a)}
+                >
+                  <Archive className="size-4" aria-hidden />
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
       )}
+
+      <Sheet
+        open={!!adjusting}
+        onClose={() => setAdjusting(null)}
+        title="Ajuster le solde"
+        description={adjusting?.name}
+      >
+        {adjusting ? (
+          <AdjustBalanceForm account={adjusting} onDone={() => setAdjusting(null)} />
+        ) : null}
+      </Sheet>
+      <Sheet
+        open={transferFrom !== null}
+        onClose={() => setTransferFrom(null)}
+        title="Nouveau transfert"
+        description="Entre deux de tes comptes"
+      >
+        {transferFrom !== null ? (
+          <TransferForm
+            accounts={accounts.data ?? []}
+            defaultFromId={transferFrom || undefined}
+            onDone={() => setTransferFrom(null)}
+          />
+        ) : null}
+      </Sheet>
+      <ConfirmDialog
+        open={!!archiving}
+        title={`Archiver « ${archiving?.name ?? ""} » ?`}
+        description={
+          archiving && archiving.currentBalance !== 0n
+            ? `Ce compte a encore un solde de ${money(archiving.currentBalance)}. Il sera exclu du patrimoine et des listes de saisie ; son historique est conservé.`
+            : "Il sera exclu des listes de saisie ; son historique est conservé."
+        }
+        confirmLabel="Archiver"
+        loading={archive.isPending}
+        onConfirm={() => archiving && archive.mutate({ id: archiving.id })}
+        onClose={() => setArchiving(null)}
+      />
     </>
   );
 }

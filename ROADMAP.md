@@ -9,7 +9,7 @@ gantt
     section Phase 2
     Initialisation (monorepo, CI, DB, auth) :done, p2, after p1, 1d
     section Phase 3
-    MVP Web                         :p3, after p2, 28d
+    MVP Web                         :done, p3, after p2, 1d
     section Phase 4
     Application mobile              :p4, after p3, 21d
     section Phase 5

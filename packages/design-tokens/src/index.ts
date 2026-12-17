@@ -17,6 +17,8 @@ export const palette = {
     transfer: "#0369a1",
     warning: "#b45309",
     danger: "#dc2626",
+    /** Texte sur fond `danger` (contraste AA). */
+    dangerText: "#ffffff",
   },
   dark: {
     background: "#09090b",
@@ -32,6 +34,7 @@ export const palette = {
     transfer: "#38bdf8",
     warning: "#fbbf24",
     danger: "#f87171",
+    dangerText: "#0b0b12",
   },
 } as const;
 

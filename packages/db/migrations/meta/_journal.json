@@ -15,6 +15,13 @@
       "when": 1797537374525,
       "tag": "0001_split_invariant",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797541143722,
+      "tag": "0002_budget_period_partial_unique",
+      "breakpoints": true
     }
   ]
 }

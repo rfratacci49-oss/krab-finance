@@ -29,6 +29,10 @@ pnpm --filter @krab/e2e e2e
 - Un bug financier commence par un test qui échoue.
 - Interdit : désactiver un test pour faire passer la CI.
 
-## État actuel (phase 2)
+## État actuel (phase 3)
 
-67 tests unitaires et d'intégration + 1 test e2e, tous verts.
+85 tests unitaires et d'intégration (domain 49, validation 5, db 7, api 24) et 11 tests e2e Playwright, tous verts.
+
+Les 18 scénarios financiers de `apps/api/src/finance.test.ts` vérifient sur une vraie base : soldes, statistiques, transferts, remboursements, budgets (dont sous-catégories et épargne par livret, sans double comptage), report, projets hors budget mensuel, bornes de dates, isolation entre utilisateurs et 20 écritures simultanées.
+
+Limites connues : pas encore de tests de composants Web (Vitest), couverts pour l'instant par les e2e.

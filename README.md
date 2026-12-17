@@ -2,7 +2,7 @@
 
 Application de gestion de budget personnel — **Web & Mobile** — pour centraliser comptes, livrets, cartes, budgets mensuels et budgets projets.
 
-> **Statut : phase 2 (initialisation) terminée.** Socle technique en place : authentification, comptes, tableau de bord minimal, application mobile squelette.
+> **Statut : phase 3 (MVP Web) terminée.** Comptes, transactions ventilées, transferts, budgets mensuels, budgets projets et tableau de bord sont utilisables sur le Web. Prochaine étape : l'application mobile.
 
 ## Documentation
 
@@ -27,4 +27,16 @@ TypeScript · Next.js · Expo · Hono + tRPC · PostgreSQL + Drizzle · Better A
 
 ## Démarrage
 
-Les instructions d'installation seront ajoutées en phase 2.
+Prérequis : Node 22, pnpm 10, Docker (ou un PostgreSQL 16+ local).
+
+```
+cp .env.example .env      # puis renseigner BETTER_AUTH_SECRET
+pnpm install
+pnpm db:up                # PostgreSQL via Docker
+pnpm db:migrate
+pnpm db:seed              # catégories par défaut
+pnpm --filter @krab/api seed:demo   # facultatif : compte demo@krab.local avec 6 mois de données
+pnpm dev                  # Web sur http://localhost:3000, API sur http://localhost:3001
+```
+
+Le script de démonstration refuse de s'exécuter en production.
