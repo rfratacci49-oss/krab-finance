@@ -1,24 +1,41 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { authClient } from "@/auth-client";
-import { useTheme } from "@/theme";
+import { Button } from "@/components/Button";
+import { fontSize, minTouchTarget, radius, spacing, useTheme } from "@/theme";
 
 export default function SignIn() {
   const c = useTheme();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function submit() {
+    if (!email.trim() || !password) return setError("Saisis ton email et ton mot de passe.");
     setLoading(true);
     setError(null);
-    const res = await authClient.signIn.email({ email, password });
-    setLoading(false);
-    if (res.error) return setError("Email ou mot de passe incorrect.");
-    router.replace("/");
+    try {
+      const res = await authClient.signIn.email({ email: email.trim(), password });
+      if (res.error) {
+        setError(
+          res.error.status === 429
+            ? "Trop de tentatives. Patiente quelques minutes."
+            : "Email ou mot de passe incorrect.",
+        );
+        return;
+      }
+      queryClient.clear();
+      router.replace("/");
+    } catch {
+      setError("Impossible de joindre le serveur. Vérifie ta connexion.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   const input = [
@@ -27,62 +44,76 @@ export default function SignIn() {
   ];
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
-      <Text style={[styles.title, { color: c.text }]}>🦀 Krab Finance</Text>
-      <View style={styles.form}>
-        <TextInput
-          style={input}
-          placeholder="Email"
-          placeholderTextColor={c.textMuted}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-          accessibilityLabel="Email"
-        />
-        <TextInput
-          style={input}
-          placeholder="Mot de passe"
-          placeholderTextColor={c.textMuted}
-          secureTextEntry
-          autoComplete="current-password"
-          value={password}
-          onChangeText={setPassword}
-          accessibilityLabel="Mot de passe"
-        />
-        {error ? (
-          <Text style={{ color: c.danger }} accessibilityRole="alert">
-            {error}
-          </Text>
-        ) : null}
-        <Pressable
-          style={[styles.button, { backgroundColor: c.primary }]}
-          onPress={submit}
-          disabled={loading}
-          accessibilityRole="button"
-        >
-          {loading ? (
-            <ActivityIndicator color={c.primaryText} />
-          ) : (
-            <Text style={[styles.buttonText, { color: c.primaryText }]}>Se connecter</Text>
-          )}
-        </Pressable>
-      </View>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.inner}
+      >
+        <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
+          Krab Finance
+        </Text>
+        <Text style={[styles.subtitle, { color: c.textMuted }]}>
+          Connecte-toi pour suivre ton budget.
+        </Text>
+        <View style={styles.form}>
+          <TextInput
+            style={input}
+            placeholder="Email"
+            placeholderTextColor={c.textMuted}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            value={email}
+            onChangeText={setEmail}
+            accessibilityLabel="Email"
+            testID="champ-email"
+          />
+          <TextInput
+            style={input}
+            placeholder="Mot de passe"
+            placeholderTextColor={c.textMuted}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            value={password}
+            onChangeText={setPassword}
+            onSubmitEditing={() => void submit()}
+            accessibilityLabel="Mot de passe"
+            testID="champ-mot-de-passe"
+          />
+          {error ? (
+            <Text style={{ color: c.danger }} accessibilityRole="alert" testID="erreur-connexion">
+              {error}
+            </Text>
+          ) : null}
+          <Button
+            label="Se connecter"
+            onPress={() => void submit()}
+            loading={loading}
+            testID="se-connecter"
+          />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 24, justifyContent: "center" },
-  title: { fontSize: 28, fontWeight: "700", textAlign: "center", marginBottom: 32 },
-  form: { gap: 12 },
-  input: { height: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, fontSize: 16 },
-  button: {
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
+  screen: { flex: 1 },
+  inner: { flex: 1, padding: spacing[6], justifyContent: "center" },
+  title: { fontSize: fontSize["2xl"], fontWeight: "700", textAlign: "center" },
+  subtitle: {
+    fontSize: fontSize.base,
+    textAlign: "center",
+    marginTop: spacing[2],
+    marginBottom: spacing[8],
   },
-  buttonText: { fontSize: 16, fontWeight: "600" },
+  form: { gap: spacing[3] },
+  input: {
+    minHeight: minTouchTarget + 4,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing[4],
+    fontSize: fontSize.base,
+  },
 });

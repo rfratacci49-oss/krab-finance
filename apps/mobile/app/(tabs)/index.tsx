@@ -1,78 +1,178 @@
 import { useTRPC } from "@krab/api-client";
-import { formatMoney } from "@krab/domain";
+import { formatMoney, sum } from "@krab/domain";
+import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS } from "@krab/validation";
 import { useQuery } from "@tanstack/react-query";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { type ReactElement, useMemo } from "react";
+import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme } from "@/theme";
+import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import { ScreenHeader } from "@/components/ScreenHeader";
+import { fontSize, radius, spacing, useTheme } from "@/theme";
+import type { Account } from "@/types";
 
+/** US-8.3 : patrimoine total et soldes des comptes, groupés par type. */
 export default function Balances() {
   const c = useTheme();
   const trpc = useTRPC();
   const netWorth = useQuery(trpc.account.netWorth.queryOptions());
   const accounts = useQuery(trpc.account.list.queryOptions());
 
-  return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top"]}>
-      <Text style={[styles.label, { color: c.textMuted }]}>Patrimoine total</Text>
-      <Text style={[styles.total, { color: c.text }]} accessibilityRole="header">
+  const sections = useMemo(() => {
+    const list = accounts.data ?? [];
+    return ACCOUNT_TYPES.map((type) => {
+      const data = list.filter((a) => a.type === type);
+      return {
+        type,
+        title: ACCOUNT_TYPE_LABELS[type],
+        total: sum(data.map((a) => a.currentBalance)),
+        data,
+      };
+    }).filter((s) => s.data.length > 0);
+  }, [accounts.data]);
+
+  const refreshing = accounts.isRefetching || netWorth.isRefetching;
+  const refresh = () => {
+    void accounts.refetch();
+    void netWorth.refetch();
+  };
+
+  const header = (
+    <View
+      style={[styles.hero, { backgroundColor: c.surface, borderColor: c.border }]}
+      accessible
+      accessibilityLabel={
+        netWorth.data
+          ? `Patrimoine total : ${formatMoney(netWorth.data.total)}`
+          : "Patrimoine total en cours de chargement"
+      }
+      testID="patrimoine"
+    >
+      <Text style={[styles.heroLabel, { color: c.textMuted }]}>Patrimoine total</Text>
+      <Text
+        style={[
+          styles.heroAmount,
+          { color: netWorth.data && netWorth.data.total < 0n ? c.expense : c.text },
+        ]}
+        adjustsFontSizeToFit
+        numberOfLines={1}
+      >
         {netWorth.data ? formatMoney(netWorth.data.total) : "…"}
       </Text>
-      <FlatList
-        data={accounts.data ?? []}
+    </View>
+  );
+
+  let body: ReactElement | null = null;
+  if (accounts.isPending) body = <LoadingState label="Chargement des comptes…" />;
+  else if (accounts.isError) body = <ErrorState error={accounts.error} onRetry={refresh} />;
+  else if (sections.length === 0)
+    body = (
+      <EmptyState
+        title="Aucun compte pour l'instant"
+        message="Ajoute tes comptes depuis l'application Web : ils apparaîtront ici."
+      />
+    );
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top"]}>
+      <ScreenHeader title="Soldes" />
+      <SectionList
+        testID="liste-comptes"
+        sections={body ? [] : sections}
         keyExtractor={(a) => a.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={accounts.isRefetching}
-            onRefresh={() => {
-              void accounts.refetch();
-              void netWorth.refetch();
-            }}
-          />
+        stickySectionHeadersEnabled={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        ListHeaderComponent={
+          <>
+            {header}
+            {body}
+          </>
         }
-        ListEmptyComponent={
-          accounts.isPending ? undefined : (
-            <Text style={{ color: c.textMuted, textAlign: "center", marginTop: 24 }}>
-              Ajoute tes comptes depuis l&apos;application Web.
-            </Text>
-          )
-        }
-        renderItem={({ item }) => (
-          <View style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <View style={[styles.dot, { backgroundColor: item.color ?? c.primary }]} />
-            <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
-              {item.name}
-            </Text>
-            <Text style={[styles.amount, { color: c.text }]}>
-              {formatMoney(item.currentBalance)}
+        renderSectionHeader={({ section }) => (
+          <View
+            style={styles.sectionHeader}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`${section.title}, total ${formatMoney(section.total)}`}
+          >
+            <Text style={[styles.sectionTitle, { color: c.textMuted }]}>{section.title}</Text>
+            <Text style={[styles.sectionTotal, { color: c.textMuted }]}>
+              {formatMoney(section.total)}
             </Text>
           </View>
         )}
-        contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
+        renderItem={({ item }) => <AccountRow account={item} />}
+        contentContainerStyle={styles.content}
       />
     </SafeAreaView>
   );
 }
 
+function AccountRow({ account }: { account: Account }) {
+  const c = useTheme();
+  const negative = account.currentBalance < 0n;
+  const label = `${account.name} : ${formatMoney(account.currentBalance)}${
+    account.includeInNetWorth ? "" : ", hors patrimoine"
+  }`;
+  return (
+    <View
+      style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
+      accessible
+      accessibilityLabel={label}
+      testID={`compte-${account.name}`}
+    >
+      <View style={[styles.dot, { backgroundColor: account.color ?? c.primary }]} />
+      <View style={styles.nameBox}>
+        <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
+          {account.name}
+        </Text>
+        {account.includeInNetWorth ? null : (
+          <Text style={[styles.note, { color: c.textMuted }]}>Hors patrimoine</Text>
+        )}
+      </View>
+      <Text style={[styles.amount, { color: negative ? c.expense : c.text }]}>
+        {formatMoney(account.currentBalance)}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 20, paddingTop: 16 },
-  label: { fontSize: 14 },
-  total: {
-    fontSize: 36,
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing[5], paddingBottom: spacing[8], gap: spacing[2] },
+  hero: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing[5],
+    marginTop: spacing[2],
+    marginBottom: spacing[2],
+  },
+  heroLabel: { fontSize: fontSize.sm },
+  heroAmount: {
+    fontSize: fontSize["3xl"],
     fontWeight: "700",
-    marginTop: 4,
-    marginBottom: 24,
+    marginTop: spacing[1],
     fontVariant: ["tabular-nums"],
   },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: spacing[4],
+    marginBottom: spacing[1],
+  },
+  sectionTitle: { fontSize: fontSize.sm, fontWeight: "600", textTransform: "uppercase" },
+  sectionTotal: { fontSize: fontSize.sm, fontWeight: "600", fontVariant: ["tabular-nums"] },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderRadius: 14,
+    gap: spacing[3],
+    padding: spacing[4],
+    borderRadius: radius.lg,
     borderWidth: 1,
     minHeight: 56,
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  name: { flex: 1, fontSize: 16, fontWeight: "500" },
-  amount: { fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  nameBox: { flex: 1 },
+  name: { fontSize: fontSize.base, fontWeight: "500" },
+  note: { fontSize: fontSize.xs },
+  amount: { fontSize: fontSize.base, fontWeight: "600", fontVariant: ["tabular-nums"] },
 });
