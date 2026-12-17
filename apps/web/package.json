@@ -1,0 +1,35 @@
+{
+  "name": "@krab/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@krab/api-client": "workspace:*",
+    "@krab/design-tokens": "workspace:*",
+    "@krab/domain": "workspace:*",
+    "@krab/ui-web": "workspace:*",
+    "@krab/validation": "workspace:*",
+    "@tanstack/react-query": "5.108.8",
+    "better-auth": "1.7.30",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
+    "next-themes": "0.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@krab/api": "workspace:*",
+    "@krab/config": "workspace:*",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5"
+  }
+}

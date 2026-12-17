@@ -1,0 +1,31 @@
+/* Généré à partir de src/index.ts — garder les deux synchronisés (test à ajouter en phase 3). */
+:root {
+  --kf-background: #fafafa;
+  --kf-surface: #ffffff;
+  --kf-surface-muted: #f4f4f5;
+  --kf-border: #e4e4e7;
+  --kf-text: #18181b;
+  --kf-text-muted: #71717a;
+  --kf-primary: #4f46e5;
+  --kf-primary-text: #ffffff;
+  --kf-income: #15803d;
+  --kf-expense: #b91c1c;
+  --kf-transfer: #0369a1;
+  --kf-warning: #b45309;
+  --kf-danger: #dc2626;
+}
+.dark {
+  --kf-background: #09090b;
+  --kf-surface: #131316;
+  --kf-surface-muted: #1c1c21;
+  --kf-border: #27272a;
+  --kf-text: #fafafa;
+  --kf-text-muted: #a1a1aa;
+  --kf-primary: #818cf8;
+  --kf-primary-text: #0b0b12;
+  --kf-income: #4ade80;
+  --kf-expense: #f87171;
+  --kf-transfer: #38bdf8;
+  --kf-warning: #fbbf24;
+  --kf-danger: #f87171;
+}
