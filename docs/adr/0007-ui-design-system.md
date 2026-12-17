@@ -1,5 +1,5 @@
 # 0007 — UI : Tailwind + shadcn/ui, NativeWind, Recharts / Victory Native
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Interface moderne, sobre, accessible, thèmes clair/sombre, cohérente entre Web et Mobile, avec graphiques interactifs.

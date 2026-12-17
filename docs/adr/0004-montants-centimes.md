@@ -1,5 +1,5 @@
 # 0004 — Montants en centimes entiers (bigint)
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Les flottants binaires (`0.1 + 0.2 ≠ 0.3`) sont interdits pour les calculs financiers.

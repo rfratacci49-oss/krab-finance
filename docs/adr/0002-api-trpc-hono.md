@@ -1,5 +1,5 @@
 # 0002 — API tRPC sur un service Hono dédié
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Web et Mobile consomment la même API. On veut un typage de bout en bout, peu de code répétitif, et une API indépendante du déploiement du site web (webhooks bancaires, jobs, notifications).

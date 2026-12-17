@@ -1,5 +1,5 @@
 # 0001 — Monorepo TypeScript pnpm + Turborepo
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Deux clients (Web, Mobile) et une API doivent partager validation, logique métier, types et design tokens, sans architecture inutilement complexe.

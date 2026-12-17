@@ -1,5 +1,5 @@
 # 0003 — PostgreSQL + Drizzle ORM
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Données comptables : besoin de transactions ACID, de contraintes fortes, de requêtes analytiques (agrégations par mois/catégorie), de migrations contrôlées, et à terme d'un stockage local sur mobile.

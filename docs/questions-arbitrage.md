@@ -5,7 +5,7 @@ Les questions marquées ⭐ bloquent le démarrage de la phase 2. Pour chacune, 
 ## A. Décisions structurantes (techniques)
 | # | Question | Recommandation |
 |---|---|---|
-| ⭐ A1 | Valides-tu la stack : monorepo TypeScript, Next.js (web), Expo (mobile), API Hono + tRPC, PostgreSQL + Drizzle, Better Auth ? | Oui (voir `docs/architecture.md` et ADR 0001-0007) |
+| ✅ A1 | Valides-tu la stack : monorepo TypeScript, Next.js (web), Expo (mobile), API Hono + tRPC, PostgreSQL + Drizzle, Better Auth ? | **Décidé le 17/12/2026 : stack validée** |
 | ✅ A2 | Hébergement : cloud géré (Vercel + Neon/Railway, région UE, ~0-15 €/mois) ou auto-hébergé (Docker sur un serveur / NAS à toi) ? | **Décidé le 17/12/2026 : cloud géré, région UE** |
 | A3 | Application mobile : usage perso via **Expo Go / build interne** d'abord, ou publication sur l'App Store / Play Store (comptes développeur payants : 99 $/an Apple, 25 $ Google) ? | Build interne d'abord ; iPhone ou Android ? |
 | A4 | Un seul utilisateur (toi) au départ, ou partage avec un·e conjoint·e / foyer dès le MVP ? | Un seul utilisateur, modèle prêt pour le multi |
@@ -14,11 +14,11 @@ Les questions marquées ⭐ bloquent le démarrage de la phase 2. Pour chacune, 
 ## B. Questions fonctionnelles
 | # | Question | Recommandation |
 |---|---|---|
-| ⭐ B1 | Ton mois budgétaire commence-t-il le 1er ou au jour de versement du salaire ? | Paramétrable, 1er par défaut |
+| ✅ B1 | Ton mois budgétaire commence-t-il le 1er ou au jour de versement du salaire ? | **Décidé : le 1er du mois** (reste paramétrable plus tard) |
 | ⭐ B2 | Garde-t-on la logique du fichier : **Revenus → Charges fixes → Reste à vivre → Enveloppes → Reste** ? | Oui, avec en plus « Reste à affecter » (objectif 0 €) |
 | B3 | Le reliquat d'une enveloppe (ex. Courses non dépensées) doit-il être reporté au mois suivant ? Pour toutes les enveloppes ou au cas par cas ? | Au cas par cas (option par ligne), désactivé par défaut |
 | B4 | Vacances / Cadeaux : enveloppes mensuelles (comme dans l'Excel) ou budgets projets alimentés chaque mois ? | Vacances → projet avec épargne dédiée ; Cadeaux → enveloppe avec report |
-| B5 | Tes cartes bancaires sont-elles à **débit immédiat** ou **différé** ? | Immédiat = moyen de paiement du compte ; différé = compte « carte » remboursé en fin de mois |
+| ✅ B5 | Tes cartes bancaires sont-elles à **débit immédiat** ou **différé** ? | **Décidé : débit immédiat** → les cartes sont des moyens de paiement rattachés au compte courant |
 | B6 | L'épargne : la considères-tu comme un « budget » à atteindre chaque mois (100 € prévu, 220 € réalisé dans l'Excel) ? | Oui : ligne Épargne suivie via les transferts vers les livrets |
 | B7 | Les charges fixes doivent-elles être pointées chaque mois (prévu vs réellement payé) ? | Oui, via les récurrences planifiées |
 | B8 | Les aides (APL, prime d'activité, Mobili-Jeune) varient-elles ? Faut-il distinguer revenu prévu et reçu ? | Oui |

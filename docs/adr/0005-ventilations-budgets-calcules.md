@@ -1,5 +1,5 @@
 # 0005 — Transactions à ventilations, budgets calculés
-**Statut** : Proposé · **Date** : 2026-12-17
+**Statut** : Accepté (validé par Le Krab le 17/12/2026) · **Date** : 2026-12-17
 
 ## Contexte
 Une dépense peut concerner un budget mensuel, un budget projet, ou les deux, voire plusieurs catégories (ticket de supermarché). Elle ne doit jamais être comptée deux fois. Les transferts internes ne sont ni des revenus ni des dépenses.

@@ -4,10 +4,10 @@ Chaque décision structurante est consignée ici (format Michael Nygard : Contex
 
 | N° | Titre | Statut |
 |---|---|---|
-| 0001 | Monorepo TypeScript pnpm + Turborepo | Proposé |
-| 0002 | API tRPC sur un service Hono dédié | Proposé |
-| 0003 | PostgreSQL + Drizzle ORM | Proposé |
-| 0004 | Montants en centimes entiers (bigint) | Proposé |
-| 0005 | Transactions à ventilations, budgets calculés | Proposé |
-| 0006 | Authentification Better Auth | Proposé |
-| 0007 | UI : Tailwind + shadcn/ui (web), NativeWind (mobile), Recharts / Victory Native | Proposé |
+| 0001 | Monorepo TypeScript pnpm + Turborepo | Accepté |
+| 0002 | API tRPC sur un service Hono dédié | Accepté |
+| 0003 | PostgreSQL + Drizzle ORM | Accepté |
+| 0004 | Montants en centimes entiers (bigint) | Accepté |
+| 0005 | Transactions à ventilations, budgets calculés | Accepté |
+| 0006 | Authentification Better Auth | Accepté |
+| 0007 | UI : Tailwind + shadcn/ui (web), NativeWind (mobile), Recharts / Victory Native | Accepté |

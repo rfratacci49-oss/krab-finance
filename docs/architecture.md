@@ -1,6 +1,6 @@
 # Architecture technique
 
-> Statut : **proposition (phase 1)**, à valider. Les décisions structurantes sont détaillées dans `docs/adr/`.
+> Statut : **validée le 17/12/2026**. Les décisions structurantes sont détaillées dans `docs/adr/`.
 
 ## 1. Vue d'ensemble
 

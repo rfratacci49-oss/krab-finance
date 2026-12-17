@@ -32,7 +32,7 @@ erDiagram
 ## 2. Tables
 
 ### `user` (gérée par Better Auth, + préférences)
-`id`, `email`, `name`, `default_currency` (EUR), `locale` (fr-FR), `week_start`, `month_start_day` (1 par défaut, ex. 25 si le mois budgétaire suit le salaire), `theme`.
+`id`, `email`, `name`, `default_currency` (EUR), `locale` (fr-FR), `week_start`, `month_start_day` (**1**, décidé ; champ conservé pour évolution), `theme`.
 Tables Better Auth associées : `session`, `account_auth` (renommée pour éviter la confusion avec les comptes bancaires), `verification`, `two_factor`.
 
 ### `institution` — banques
@@ -58,7 +58,7 @@ Tables Better Auth associées : `session`, `account_auth` (renommée pour évite
 
 ### `payment_method` — moyens de paiement (cartes, chèques…)
 `id`, `user_id`, `account_id` (compte débité), `type` (`debit_card`, `deferred_card`, `cheque`, `transfer`, `direct_debit`, `cash`, `other`), `name`, `last4` (facultatif, jamais le numéro complet), `color`, `archived_at`.
-> Une carte à débit immédiat est un **moyen de paiement** du compte courant ; une carte à débit différé peut être modélisée comme un `account` de type `credit_card` remboursé par transfert mensuel (à arbitrer).
+> **Décidé** : les cartes de Le Krab sont à débit immédiat, ce sont donc des **moyens de paiement** du compte courant. Le type `credit_card` reste disponible pour un éventuel débit différé futur.
 
 ### `category`
 `id`, `user_id`, `parent_id?` (sous-catégorie), `name`, `kind` (`expense` | `income`), `group` (`fixed`, `variable`, `savings`, `income`), `color`, `icon`, `is_system` (Épargne, Ajustement, Transfert), `archived_at`, `sort_order`.
