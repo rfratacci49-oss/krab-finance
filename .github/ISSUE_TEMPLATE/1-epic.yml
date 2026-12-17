@@ -1,0 +1,22 @@
+name: Epic
+description: Grand ensemble fonctionnel regroupant plusieurs features / user stories
+title: "[Epic] "
+labels: ["type:epic"]
+body:
+  - type: textarea
+    id: objectif
+    attributes: { label: Objectif, description: "Quel résultat pour l'utilisateur ?" }
+    validations: { required: true }
+  - type: textarea
+    id: contexte
+    attributes: { label: Contexte }
+  - type: textarea
+    id: perimetre
+    attributes: { label: Périmètre (features / stories), placeholder: "- [ ] #" }
+  - type: textarea
+    id: criteres
+    attributes: { label: Critères de réussite }
+    validations: { required: true }
+  - type: input
+    id: estimation
+    attributes: { label: Estimation indicative (points) }

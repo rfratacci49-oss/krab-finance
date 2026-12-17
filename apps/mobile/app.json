@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Krab Finance",
+    "slug": "krab-finance",
+    "scheme": "krabfinance",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "com.krabindustries.finance", "supportsTablet": false },
+    "android": { "package": "com.krabindustries.finance" },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": { "typedRoutes": true }
+  }
+}

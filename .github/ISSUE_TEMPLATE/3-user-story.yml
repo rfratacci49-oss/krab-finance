@@ -1,0 +1,29 @@
+name: User Story
+description: Besoin utilisateur prêt à développer
+title: "[US] En tant qu'utilisateur, je "
+labels: ["type:story"]
+body:
+  - type: textarea
+    id: objectif
+    attributes: { label: Objectif, placeholder: "En tant que … je veux … afin de …" }
+    validations: { required: true }
+  - type: textarea
+    id: contexte
+    attributes: { label: Contexte }
+  - type: textarea
+    id: description
+    attributes: { label: Description }
+  - type: textarea
+    id: criteres
+    attributes: { label: Critères d'acceptation, placeholder: "Given … When … Then …" }
+    validations: { required: true }
+  - type: textarea
+    id: cas-limites
+    attributes:
+      { label: Cas limites (transferts, remboursements, ventilations, changement de mois…) }
+  - type: input
+    id: dependances
+    attributes: { label: Dépendances }
+  - type: dropdown
+    id: estimation
+    attributes: { label: Estimation, options: ["1", "2", "3", "5", "8"] }

@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, format, types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  test:
+    name: Tests unitaires et d'intégration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: krab
+          POSTGRES_PASSWORD: krab_ci
+          POSTGRES_DB: krab_finance
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U krab" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://krab:krab_ci@localhost:5432/krab_finance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - name: Vérifier que les migrations sont à jour avec le schéma
+        run: |
+          pnpm db:generate
+          test -z "$(git status --porcelain packages/db/migrations)" || (git status packages/db/migrations; exit 1)
+      - run: pnpm test
+
+  build:
+    name: Build web + bundle mobile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @krab/web build
+        env: { NEXT_TELEMETRY_DISABLED: 1 }
+      - run: npx expo export --platform android --output-dir /tmp/expo-out
+        working-directory: apps/mobile
+
+  e2e:
+    name: Tests end-to-end (web)
+    runs-on: ubuntu-latest
+    needs: [test]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: krab
+          POSTGRES_PASSWORD: krab_ci
+          POSTGRES_DB: krab_finance
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U krab" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://krab:krab_ci@localhost:5432/krab_finance
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-123456
+      BETTER_AUTH_URL: http://localhost:3001
+      TRUSTED_ORIGINS: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm --filter @krab/web build
+      - run: pnpm --filter @krab/e2e exec playwright install --with-deps chromium
+      - name: Démarrer l'API et le web
+        run: |
+          # NODE_ENV=development pour l'API seulement (URL localhost, pas de limitation de débit) ;
+          # Next.js exige NODE_ENV=production pour build/start.
+          NODE_ENV=development pnpm --filter @krab/api start &
+          pnpm --filter @krab/web start &
+          npx --yes wait-on@8 http://localhost:3001/health http://localhost:3000/connexion
+      - run: pnpm --filter @krab/e2e e2e
+
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm audit --prod --audit-level high

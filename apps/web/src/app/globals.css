@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@import "@krab/design-tokens/theme.css";
+
+@source "../../../../packages/ui-web/src";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--kf-background);
+  --color-surface: var(--kf-surface);
+  --color-surface-muted: var(--kf-surface-muted);
+  --color-border: var(--kf-border);
+  --color-fg: var(--kf-text);
+  --color-fg-muted: var(--kf-text-muted);
+  --color-primary: var(--kf-primary);
+  --color-primary-fg: var(--kf-primary-text);
+  --color-income: var(--kf-income);
+  --color-expense: var(--kf-expense);
+  --color-transfer: var(--kf-transfer);
+  --color-warning: var(--kf-warning);
+  --color-danger: var(--kf-danger);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-feature-settings: "cv11", "ss01";
+}

@@ -1,0 +1,26 @@
+name: Bug
+description: Comportement incorrect
+title: "[Bug] "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: objectif
+    attributes: { label: Résumé }
+    validations: { required: true }
+  - type: textarea
+    id: etapes
+    attributes: { label: Étapes pour reproduire }
+    validations: { required: true }
+  - type: textarea
+    id: attendu
+    attributes: { label: Résultat attendu / obtenu }
+    validations: { required: true }
+  - type: dropdown
+    id: plateforme
+    attributes: { label: Plateforme, options: ["Web", "Mobile iOS", "Mobile Android", "API"] }
+  - type: checkboxes
+    id: financier
+    attributes:
+      label: Impact financier
+      options:
+        - label: Ce bug fausse un solde, un budget ou une statistique

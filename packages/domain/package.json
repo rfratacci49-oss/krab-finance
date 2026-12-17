@@ -1,0 +1,19 @@
+{
+  "name": "@krab/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@krab/config": "workspace:*",
+    "fast-check": "5.0.1",
+    "vitest": "5.1.2"
+  }
+}

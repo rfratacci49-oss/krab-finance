@@ -1,0 +1,26 @@
+name: Feature
+description: Fonctionnalité livrable
+title: "[Feature] "
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: objectif
+    attributes: { label: Objectif }
+    validations: { required: true }
+  - type: textarea
+    id: contexte
+    attributes: { label: Contexte }
+  - type: textarea
+    id: description
+    attributes: { label: Description }
+    validations: { required: true }
+  - type: textarea
+    id: criteres
+    attributes: { label: Critères d'acceptation, placeholder: "Given … When … Then …" }
+    validations: { required: true }
+  - type: input
+    id: dependances
+    attributes: { label: Dépendances, placeholder: "#12, #15" }
+  - type: input
+    id: estimation
+    attributes: { label: Estimation indicative (points) }
