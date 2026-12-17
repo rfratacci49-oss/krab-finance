@@ -3,7 +3,10 @@ import { uuidv7 } from "uuidv7";
 import { user } from "./auth";
 
 /** Clé primaire UUID v7 (triable, générable côté client pour le hors ligne). */
-export const id = () => uuid().primaryKey().$defaultFn(() => uuidv7());
+export const id = () =>
+  uuid()
+    .primaryKey()
+    .$defaultFn(() => uuidv7());
 
 /** Montant en centimes — ADR 0004. `mode: "bigint"` : jamais de `number`. */
 export const money = () => bigint({ mode: "bigint" });

@@ -85,7 +85,9 @@ describe("allocate", () => {
     fc.assert(
       fc.property(
         fc.bigInt({ min: -(10n ** 9n), max: 10n ** 9n }),
-        fc.array(fc.integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 12 }).filter((w) => w.some((x) => x > 0)),
+        fc
+          .array(fc.integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 12 })
+          .filter((w) => w.some((x) => x > 0)),
         (total, weights) => {
           const parts = allocate(total, weights);
           expect(parts.reduce((a, b) => a + b, 0n)).toBe(total);

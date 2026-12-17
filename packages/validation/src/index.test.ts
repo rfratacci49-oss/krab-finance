@@ -15,11 +15,19 @@ describe("moneyInput", () => {
 
 describe("accountCreateInput", () => {
   it("valide un compte", () => {
-    const r = accountCreateInput.parse({ name: " Livret A ", type: "savings_regulated", initialBalance: "1500", openingDate: "2026-01-01" });
+    const r = accountCreateInput.parse({
+      name: " Livret A ",
+      type: "savings_regulated",
+      initialBalance: "1500",
+      openingDate: "2026-01-01",
+    });
     expect(r.name).toBe("Livret A");
     expect(r.initialBalance).toBe(150000n);
   });
   it("refuse un nom vide", () => {
-    expect(accountCreateInput.safeParse({ name: "", type: "checking", openingDate: "2026-01-01" }).success).toBe(false);
+    expect(
+      accountCreateInput.safeParse({ name: "", type: "checking", openingDate: "2026-01-01" })
+        .success,
+    ).toBe(false);
   });
 });

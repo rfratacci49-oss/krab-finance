@@ -8,7 +8,14 @@ export default function TabsLayout() {
   const { data: session, isPending } = authClient.useSession();
   if (isPending) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: c.background }}>
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: c.background,
+        }}
+      >
         <ActivityIndicator />
       </View>
     );

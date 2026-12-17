@@ -37,7 +37,9 @@ suite("invariants de la base", () => {
         .values({ userId, accountId, type: "expense", amount, date: "2026-01-15", label: "Test" })
         .returning();
       if (splits.length) {
-        await tx.insert(transactionSplit).values(splits.map((s) => ({ transactionId: t!.id, amount: s })));
+        await tx
+          .insert(transactionSplit)
+          .values(splits.map((s) => ({ transactionId: t!.id, amount: s })));
       }
       return t!;
     });

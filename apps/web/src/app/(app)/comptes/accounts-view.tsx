@@ -65,7 +65,13 @@ export function AccountsView() {
       {formOpen ? (
         <Card className="mb-6">
           <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
-            <TextField label="Nom du compte" name="name" placeholder="Compte courant" error={errors.name} required />
+            <TextField
+              label="Nom du compte"
+              name="name"
+              placeholder="Compte courant"
+              error={errors.name}
+              required
+            />
             <SelectField
               label="Type"
               name="type"
@@ -79,7 +85,13 @@ export function AccountsView() {
               placeholder="0,00"
               error={errors.initialBalance}
             />
-            <TextField label="Date d'ouverture" name="openingDate" type="date" defaultValue={today()} error={errors.openingDate} />
+            <TextField
+              label="Date d'ouverture"
+              name="openingDate"
+              type="date"
+              defaultValue={today()}
+              error={errors.openingDate}
+            />
             <TextField label="Couleur" name="color" type="color" defaultValue="#4f46e5" />
             <TextField label="Commentaire" name="note" placeholder="Facultatif" />
             {create.error ? (
@@ -114,7 +126,11 @@ export function AccountsView() {
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {accounts.data.map((a) => (
             <li key={a.id} className="flex items-center gap-4 px-5 py-4">
-              <span className="size-3 shrink-0 rounded-full" style={{ background: a.color ?? "var(--kf-primary)" }} aria-hidden />
+              <span
+                className="size-3 shrink-0 rounded-full"
+                style={{ background: a.color ?? "var(--kf-primary)" }}
+                aria-hidden
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{a.name}</p>
                 <p className="text-xs text-fg-muted">{ACCOUNT_TYPE_LABELS[a.type]}</p>
@@ -125,7 +141,8 @@ export function AccountsView() {
                 aria-label={`Archiver ${a.name}`}
                 title="Archiver"
                 onClick={() => {
-                  if (window.confirm(`Archiver « ${a.name} » ? Son historique sera conservé.`)) archive.mutate({ id: a.id });
+                  if (window.confirm(`Archiver « ${a.name} » ? Son historique sera conservé.`))
+                    archive.mutate({ id: a.id });
                 }}
               >
                 <Archive className="size-4" aria-hidden />

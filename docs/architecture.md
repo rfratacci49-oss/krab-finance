@@ -29,25 +29,25 @@ flowchart LR
 
 ## 2. Stack proposée
 
-| Couche | Choix | Pourquoi | Alternatives écartées |
-|---|---|---|---|
-| Langage | **TypeScript strict** partout | Un seul langage, types partagés de la base jusqu'à l'écran | — |
-| Monorepo | **pnpm workspaces + Turborepo** | Partage de code simple, builds incrémentaux, standard du marché (modèle *create-t3-turbo*) | Nx (plus lourd), repos séparés (duplication) |
-| Web | **Next.js 16 (App Router)** + React | Rendu rapide, routing, écosystème | Vite SPA (moins de structure), Remix |
-| Mobile | **Expo (SDK récent) + Expo Router** | Un seul code iOS/Android, mises à jour OTA, notifications, SecureStore, SQLite pour le hors ligne | Flutter (pas de partage TS), natif |
-| API | **tRPC v11** servi par **Hono** (service Node dédié `apps/api`) | Typage de bout en bout sans génération de code, TanStack Query côté web et mobile ; service séparé = indépendant du déploiement web, prêt pour webhooks bancaires et jobs | Routes API Next.js (couple mobile ↔ web), REST + OpenAPI (plus de code), GraphQL (surdimensionné) |
-| Validation | **Zod** (schémas partagés) | Mêmes règles côté formulaire, API et base | — |
-| Base | **PostgreSQL 17+** | Transactions ACID, contraintes, `bigint`, requêtes analytiques | MySQL, MongoDB (inadapté aux invariants comptables) |
-| ORM | **Drizzle ORM + drizzle-kit** | Proche du SQL, léger, migrations SQL lisibles, **fonctionne aussi avec SQLite sur mobile** (hors ligne futur) | Prisma (moteur plus lourd, moins adapté à Expo/SQLite) |
-| Auth | **Better Auth** (auto-hébergé) | TS natif, adaptateur Drizzle, plugin Expo, 2FA, passkeys, multi-utilisateurs ; données chez nous | Clerk/Auth0 (payant, dépendance externe), Auth.js (moins adapté au mobile) |
-| UI Web | **Tailwind CSS v4 + shadcn/ui (Radix)** | Composants accessibles, possédés par le projet, thèmes clair/sombre | MUI, Chakra |
-| UI Mobile | **NativeWind** + composants maison | Même vocabulaire Tailwind que le web, tokens partagés | Tamagui (plus complexe) |
-| Design tokens | `packages/design-tokens` | Couleurs, typos, espacements communs Web/Mobile | — |
-| Graphiques | **Recharts** (via shadcn/ui charts) sur Web, **Victory Native (Skia)** sur Mobile | Interactifs, bien intégrés au thème | ECharts, Nivo |
-| État serveur | **TanStack Query** | Cache, mises à jour optimistes, resynchronisation | Redux |
-| Tests | **Vitest**, **fast-check**, **Testcontainers** (PostgreSQL), **Playwright**, **Maestro** | Unitaires, propriétés, intégration réelle, E2E web & mobile | Jest (sauf RN si nécessaire) |
-| Qualité | **ESLint + Prettier** (ou Biome), `tsc --noEmit`, Husky + lint-staged, commitlint | Standard, intégré à la CI | — |
-| CI | **GitHub Actions** | lint, format, types, tests, build, audit dépendances | — |
+| Couche        | Choix                                                                                    | Pourquoi                                                                                                                                                                  | Alternatives écartées                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Langage       | **TypeScript strict** partout                                                            | Un seul langage, types partagés de la base jusqu'à l'écran                                                                                                                | —                                                                                                 |
+| Monorepo      | **pnpm workspaces + Turborepo**                                                          | Partage de code simple, builds incrémentaux, standard du marché (modèle _create-t3-turbo_)                                                                                | Nx (plus lourd), repos séparés (duplication)                                                      |
+| Web           | **Next.js 16 (App Router)** + React                                                      | Rendu rapide, routing, écosystème                                                                                                                                         | Vite SPA (moins de structure), Remix                                                              |
+| Mobile        | **Expo (SDK récent) + Expo Router**                                                      | Un seul code iOS/Android, mises à jour OTA, notifications, SecureStore, SQLite pour le hors ligne                                                                         | Flutter (pas de partage TS), natif                                                                |
+| API           | **tRPC v11** servi par **Hono** (service Node dédié `apps/api`)                          | Typage de bout en bout sans génération de code, TanStack Query côté web et mobile ; service séparé = indépendant du déploiement web, prêt pour webhooks bancaires et jobs | Routes API Next.js (couple mobile ↔ web), REST + OpenAPI (plus de code), GraphQL (surdimensionné) |
+| Validation    | **Zod** (schémas partagés)                                                               | Mêmes règles côté formulaire, API et base                                                                                                                                 | —                                                                                                 |
+| Base          | **PostgreSQL 17+**                                                                       | Transactions ACID, contraintes, `bigint`, requêtes analytiques                                                                                                            | MySQL, MongoDB (inadapté aux invariants comptables)                                               |
+| ORM           | **Drizzle ORM + drizzle-kit**                                                            | Proche du SQL, léger, migrations SQL lisibles, **fonctionne aussi avec SQLite sur mobile** (hors ligne futur)                                                             | Prisma (moteur plus lourd, moins adapté à Expo/SQLite)                                            |
+| Auth          | **Better Auth** (auto-hébergé)                                                           | TS natif, adaptateur Drizzle, plugin Expo, 2FA, passkeys, multi-utilisateurs ; données chez nous                                                                          | Clerk/Auth0 (payant, dépendance externe), Auth.js (moins adapté au mobile)                        |
+| UI Web        | **Tailwind CSS v4 + shadcn/ui (Radix)**                                                  | Composants accessibles, possédés par le projet, thèmes clair/sombre                                                                                                       | MUI, Chakra                                                                                       |
+| UI Mobile     | **NativeWind** + composants maison                                                       | Même vocabulaire Tailwind que le web, tokens partagés                                                                                                                     | Tamagui (plus complexe)                                                                           |
+| Design tokens | `packages/design-tokens`                                                                 | Couleurs, typos, espacements communs Web/Mobile                                                                                                                           | —                                                                                                 |
+| Graphiques    | **Recharts** (via shadcn/ui charts) sur Web, **Victory Native (Skia)** sur Mobile        | Interactifs, bien intégrés au thème                                                                                                                                       | ECharts, Nivo                                                                                     |
+| État serveur  | **TanStack Query**                                                                       | Cache, mises à jour optimistes, resynchronisation                                                                                                                         | Redux                                                                                             |
+| Tests         | **Vitest**, **fast-check**, **Testcontainers** (PostgreSQL), **Playwright**, **Maestro** | Unitaires, propriétés, intégration réelle, E2E web & mobile                                                                                                               | Jest (sauf RN si nécessaire)                                                                      |
+| Qualité       | **ESLint + Prettier** (ou Biome), `tsc --noEmit`, Husky + lint-staged, commitlint        | Standard, intégré à la CI                                                                                                                                                 | —                                                                                                 |
+| CI            | **GitHub Actions**                                                                       | lint, format, types, tests, build, audit dépendances                                                                                                                      | —                                                                                                 |
 
 Les versions exactes seront fixées à l'initialisation (phase 2) avec les dernières versions stables.
 
@@ -102,20 +102,21 @@ krab-finance/
 
 ## 7. Préparation des évolutions
 
-| Évolution | Ce qui est prévu dès maintenant |
-|---|---|
-| Multi-utilisateurs / foyer | `user_id` sur toutes les tables ; plus tard `household` + rôles |
-| Synchronisation bancaire | Table `bank_connection`, champs `external_id` / `source` sur comptes et transactions, déduplication, import CSV/OFX d'abord |
-| Notifications | Table `notification_rule`, jobs planifiés, Expo Push |
-| Export Excel / CSV | Requêtes de lecture déjà agrégées dans `domain` |
-| Hors ligne mobile | UUID v7 côté client, `updated_at`/`deleted_at`, Drizzle + SQLite sur l'appareil, endpoint de synchronisation incrémentale |
-| Sauvegardes | Export JSON complet + sauvegarde PostgreSQL |
+| Évolution                  | Ce qui est prévu dès maintenant                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Multi-utilisateurs / foyer | `user_id` sur toutes les tables ; plus tard `household` + rôles                                                             |
+| Synchronisation bancaire   | Table `bank_connection`, champs `external_id` / `source` sur comptes et transactions, déduplication, import CSV/OFX d'abord |
+| Notifications              | Table `notification_rule`, jobs planifiés, Expo Push                                                                        |
+| Export Excel / CSV         | Requêtes de lecture déjà agrégées dans `domain`                                                                             |
+| Hors ligne mobile          | UUID v7 côté client, `updated_at`/`deleted_at`, Drizzle + SQLite sur l'appareil, endpoint de synchronisation incrémentale   |
+| Sauvegardes                | Export JSON complet + sauvegarde PostgreSQL                                                                                 |
 
 ## 8. Hébergement
 
 **Décision (17/12/2026) : cloud géré, région UE** (option 1 ci-dessous). Les prestataires précis seront fixés en phase 2.
 
 Options étudiées :
+
 1. **Cloud géré** (ex. Vercel pour le web, Railway/Fly/Render pour l'API, Neon/Supabase pour PostgreSQL, région UE) : simple, quelques €/mois, sauvegardes incluses.
 2. **Auto-hébergé** (Docker Compose sur un serveur ou NAS personnel) : maîtrise totale des données, plus de maintenance.
 

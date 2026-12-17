@@ -39,7 +39,11 @@ export default function DashboardPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {accounts.data.map((a) => (
               <Card key={a.id} className="flex items-center gap-3">
-                <span className="size-3 rounded-full" style={{ background: a.color ?? "var(--kf-primary)" }} aria-hidden />
+                <span
+                  className="size-3 rounded-full"
+                  style={{ background: a.color ?? "var(--kf-primary)" }}
+                  aria-hidden
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{a.name}</p>
                 </div>

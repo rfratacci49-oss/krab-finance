@@ -7,7 +7,9 @@ export default function Screen() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
       <Text style={[styles.title, { color: c.text }]}>Budgets</Text>
-      <Text style={{ color: c.textMuted }}>Reste à dépenser par enveloppe : arrive en phase 4.</Text>
+      <Text style={{ color: c.textMuted }}>
+        Reste à dépenser par enveloppe : arrive en phase 4.
+      </Text>
     </SafeAreaView>
   );
 }

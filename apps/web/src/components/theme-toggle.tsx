@@ -15,7 +15,11 @@ export function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   return (
-    <div role="radiogroup" aria-label="Thème" className="flex rounded-lg border border-border p-0.5">
+    <div
+      role="radiogroup"
+      aria-label="Thème"
+      className="flex rounded-lg border border-border p-0.5"
+    >
       {options.map(({ value, label, Icon }) => (
         <button
           key={value}

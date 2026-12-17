@@ -1,7 +1,14 @@
 "use client";
 
 import { cn } from "@krab/ui-web";
-import { FolderKanban, LayoutDashboard, LogOut, PiggyBank, ReceiptText, Wallet } from "lucide-react";
+import {
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  PiggyBank,
+  ReceiptText,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
@@ -26,7 +33,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [isPending, session, router]);
 
   if (isPending || !session) {
-    return <div className="grid min-h-dvh place-items-center text-sm text-fg-muted">Chargement…</div>;
+    return (
+      <div className="grid min-h-dvh place-items-center text-sm text-fg-muted">Chargement…</div>
+    );
   }
 
   return (
@@ -78,7 +87,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={cn("flex min-w-11 flex-col items-center gap-0.5 px-2 py-1 text-[11px] text-fg-muted", active && "text-primary")}
+              className={cn(
+                "flex min-w-11 flex-col items-center gap-0.5 px-2 py-1 text-[11px] text-fg-muted",
+                active && "text-primary",
+              )}
             >
               <Icon className="size-5" aria-hidden />
               {label.split(" ")[0]}

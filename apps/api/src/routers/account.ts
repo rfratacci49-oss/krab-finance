@@ -9,7 +9,9 @@ const { account } = schema;
 
 export const accountRouter = router({
   list: protectedProcedure
-    .input(z.object({ includeArchived: z.boolean().default(false) }).default({ includeArchived: false }))
+    .input(
+      z.object({ includeArchived: z.boolean().default(false) }).default({ includeArchived: false }),
+    )
     .query(({ ctx, input }) =>
       ctx.db
         .select()

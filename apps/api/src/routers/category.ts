@@ -8,7 +8,13 @@ export const categoryRouter = router({
     ctx.db
       .select()
       .from(category)
-      .where(and(eq(category.userId, ctx.userId), isNull(category.deletedAt), isNull(category.archivedAt)))
+      .where(
+        and(
+          eq(category.userId, ctx.userId),
+          isNull(category.deletedAt),
+          isNull(category.archivedAt),
+        ),
+      )
       .orderBy(asc(category.sortOrder)),
   ),
 });

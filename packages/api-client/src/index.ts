@@ -20,7 +20,12 @@ export interface ClientOptions {
   debug?: boolean;
 }
 
-export function createApiClient({ apiUrl, headers, credentials = "include", debug = false }: ClientOptions) {
+export function createApiClient({
+  apiUrl,
+  headers,
+  credentials = "include",
+  debug = false,
+}: ClientOptions) {
   const links: TRPCLink<AppRouter>[] = [];
   if (debug) links.push(loggerLink());
   links.push(

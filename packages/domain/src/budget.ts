@@ -19,12 +19,20 @@ export interface BudgetLineState {
 }
 
 /** Le consommé n'est jamais stocké : il est calculé à partir des ventilations (ADR 0005). */
-export function budgetLineState({ planned, consumed, carryOver = 0n }: BudgetLineFigures): BudgetLineState {
+export function budgetLineState({
+  planned,
+  consumed,
+  carryOver = 0n,
+}: BudgetLineFigures): BudgetLineState {
   const available = planned + carryOver;
   const remaining = available - consumed;
   const consumedBp = percentBasisPoints(consumed, available);
   const status: BudgetStatus =
-    remaining < 0n ? "over" : consumedBp >= WARNING_THRESHOLD_BP && consumed > 0n ? "warning" : "ok";
+    remaining < 0n
+      ? "over"
+      : consumedBp >= WARNING_THRESHOLD_BP && consumed > 0n
+        ? "warning"
+        : "ok";
   return { available, remaining, consumedBp, status };
 }
 

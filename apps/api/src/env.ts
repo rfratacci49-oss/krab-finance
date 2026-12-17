@@ -8,7 +8,12 @@ const schema = z.object({
   TRUSTED_ORIGINS: z
     .string()
     .default("http://localhost:3000")
-    .transform((s) => s.split(",").map((o) => o.trim()).filter(Boolean)),
+    .transform((s) =>
+      s
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean),
+    ),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

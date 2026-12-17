@@ -20,13 +20,17 @@ describe("ligne de budget", () => {
     expect(s.remaining).toBe(-2050n);
   });
   it("report du reliquat", () => {
-    expect(budgetLineState({ planned: m("100"), consumed: m("50"), carryOver: m("30") }).remaining).toBe(8000n);
+    expect(
+      budgetLineState({ planned: m("100"), consumed: m("50"), carryOver: m("30") }).remaining,
+    ).toBe(8000n);
   });
 });
 
 describe("plan mensuel — exemple du fichier Excel (janvier)", () => {
   const revenus = [m("1250"), m("200"), m("100"), m("90")].reduce((a, b) => a + b);
-  const chargesFixes = [m("540"), m("100"), m("36"), m("25"), m("21,98"), m("122")].reduce((a, b) => a + b);
+  const chargesFixes = [m("540"), m("100"), m("36"), m("25"), m("21,98"), m("122")].reduce(
+    (a, b) => a + b,
+  );
   const enveloppes = [m("260"), m("200"), m("100"), m("100"), m("100")].reduce((a, b) => a + b);
 
   it("reste à vivre = 795,02 € et reste à affecter = 35,02 €", () => {

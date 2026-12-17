@@ -8,7 +8,10 @@ export default function Page() {
   return (
     <>
       <PageHeader title="Budgets" description="Budgets mensuels : prévu, consommé, restant." />
-      <EmptyState title="Bientôt disponible" description="Cette section arrive avec le MVP Web (phase 3)." />
+      <EmptyState
+        title="Bientôt disponible"
+        description="Cette section arrive avec le MVP Web (phase 3)."
+      />
     </>
   );
 }

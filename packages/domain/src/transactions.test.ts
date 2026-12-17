@@ -15,18 +15,31 @@ describe("ventilations", () => {
     expect(() => assertValidSplits(-1250n, [{ amount: -1250n }])).not.toThrow();
   });
   it("refuse une somme différente du montant", () => {
-    expect(() => assertValidSplits(-1000n, [{ amount: -600n }, { amount: -300n }])).toThrow(SplitError);
+    expect(() => assertValidSplits(-1000n, [{ amount: -600n }, { amount: -300n }])).toThrow(
+      SplitError,
+    );
   });
   it("refuse un signe mélangé", () => {
-    expect(() => assertValidSplits(-1000n, [{ amount: -1100n }, { amount: 100n }])).toThrow(SplitError);
+    expect(() => assertValidSplits(-1000n, [{ amount: -1100n }, { amount: 100n }])).toThrow(
+      SplitError,
+    );
   });
   it("propriété : une ventilation produite par allocate est toujours valide", () => {
     fc.assert(
-      fc.property(fc.bigInt({ min: 1n, max: 10n ** 9n }), fc.integer({ min: 1, max: 8 }), (amount, n) => {
-        fc.pre(amount >= BigInt(n));
-        const parts = allocate(-amount, Array(n).fill(1));
-        expect(() => assertValidSplits(-amount, parts.map((a) => ({ amount: a })))).not.toThrow();
-      }),
+      fc.property(
+        fc.bigInt({ min: 1n, max: 10n ** 9n }),
+        fc.integer({ min: 1, max: 8 }),
+        (amount, n) => {
+          fc.pre(amount >= BigInt(n));
+          const parts = allocate(-amount, Array(n).fill(1));
+          expect(() =>
+            assertValidSplits(
+              -amount,
+              parts.map((a) => ({ amount: a })),
+            ),
+          ).not.toThrow();
+        },
+      ),
     );
   });
 });
@@ -61,7 +74,11 @@ describe("statistiques sans double comptabilisation", () => {
   ];
 
   it("transferts et ajustements ne sont ni revenus ni dépenses", () => {
-    expect(periodTotals(month)).toEqual({ income: 125000n, expense: 63000n, savingsCapacity: 62000n });
+    expect(periodTotals(month)).toEqual({
+      income: 125000n,
+      expense: 63000n,
+      savingsCapacity: 62000n,
+    });
   });
 
   it("une dépense affectée à un projet n'est comptée qu'une fois", () => {

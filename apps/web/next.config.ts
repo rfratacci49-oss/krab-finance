@@ -2,7 +2,13 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ["@krab/ui-web", "@krab/domain", "@krab/validation", "@krab/api-client", "@krab/design-tokens"],
+  transpilePackages: [
+    "@krab/ui-web",
+    "@krab/domain",
+    "@krab/validation",
+    "@krab/api-client",
+    "@krab/design-tokens",
+  ],
   poweredByHeader: false,
   async headers() {
     return [

@@ -11,7 +11,13 @@ interface FieldProps {
   hint?: string;
 }
 
-export function TextField({ label, error, hint, className, ...props }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({
+  label,
+  error,
+  hint,
+  className,
+  ...props
+}: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -44,7 +50,8 @@ export function SelectField({
   className,
   options,
   ...props
-}: FieldProps & SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
+}: FieldProps &
+  SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
   const id = useId();
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -58,7 +65,11 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="text-xs text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

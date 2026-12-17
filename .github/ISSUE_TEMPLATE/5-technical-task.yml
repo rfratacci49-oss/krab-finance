@@ -1,0 +1,25 @@
+name: Technical Task
+description: Tâche technique (outillage, refactoring, infra)
+title: "[Tech] "
+labels: ["type:tech"]
+body:
+  - type: textarea
+    id: objectif
+    attributes: { label: Objectif }
+    validations: { required: true }
+  - type: textarea
+    id: contexte
+    attributes: { label: Contexte }
+  - type: textarea
+    id: description
+    attributes: { label: Description }
+  - type: textarea
+    id: criteres
+    attributes: { label: Critères d'acceptation }
+    validations: { required: true }
+  - type: input
+    id: dependances
+    attributes: { label: Dépendances }
+  - type: input
+    id: estimation
+    attributes: { label: Estimation indicative (points) }

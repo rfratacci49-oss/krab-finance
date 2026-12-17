@@ -50,7 +50,10 @@ export interface FormatOptions {
 export function formatMoney(cents: Cents, options: FormatOptions = {}): string {
   const { currency = "EUR", signDisplay = "auto" } = options;
   const negative = cents < 0n;
-  const [units, decimals] = toDecimalString(negative ? -cents : cents).split(".") as [string, string];
+  const [units, decimals] = toDecimalString(negative ? -cents : cents).split(".") as [
+    string,
+    string,
+  ];
   const grouped = units.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
   const symbol = currency === "EUR" ? "€" : currency;
   const sign =

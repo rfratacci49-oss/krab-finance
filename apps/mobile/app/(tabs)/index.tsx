@@ -21,14 +21,19 @@ export default function Balances() {
         data={accounts.data ?? []}
         keyExtractor={(a) => a.id}
         refreshControl={
-          <RefreshControl refreshing={accounts.isRefetching} onRefresh={() => {
+          <RefreshControl
+            refreshing={accounts.isRefetching}
+            onRefresh={() => {
               void accounts.refetch();
               void netWorth.refetch();
-            }} />
+            }}
+          />
         }
         ListEmptyComponent={
           accounts.isPending ? undefined : (
-            <Text style={{ color: c.textMuted, textAlign: "center", marginTop: 24 }}>Ajoute tes comptes depuis l&apos;application Web.</Text>
+            <Text style={{ color: c.textMuted, textAlign: "center", marginTop: 24 }}>
+              Ajoute tes comptes depuis l&apos;application Web.
+            </Text>
           )
         }
         renderItem={({ item }) => (
@@ -37,7 +42,9 @@ export default function Balances() {
             <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
               {item.name}
             </Text>
-            <Text style={[styles.amount, { color: c.text }]}>{formatMoney(item.currentBalance)}</Text>
+            <Text style={[styles.amount, { color: c.text }]}>
+              {formatMoney(item.currentBalance)}
+            </Text>
           </View>
         )}
         contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
@@ -49,8 +56,22 @@ export default function Balances() {
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 20, paddingTop: 16 },
   label: { fontSize: 14 },
-  total: { fontSize: 36, fontWeight: "700", marginTop: 4, marginBottom: 24, fontVariant: ["tabular-nums"] },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, minHeight: 56 },
+  total: {
+    fontSize: 36,
+    fontWeight: "700",
+    marginTop: 4,
+    marginBottom: 24,
+    fontVariant: ["tabular-nums"],
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    minHeight: 56,
+  },
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { flex: 1, fontSize: 16, fontWeight: "500" },
   amount: { fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] },

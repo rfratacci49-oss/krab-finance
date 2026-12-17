@@ -11,7 +11,10 @@ export const moneyInput = z.union([z.string(), z.bigint()]).transform((value, ct
   try {
     return parseMoney(value);
   } catch (e) {
-    ctx.addIssue({ code: "custom", message: e instanceof MoneyParseError ? "Montant invalide" : String(e) });
+    ctx.addIssue({
+      code: "custom",
+      message: e instanceof MoneyParseError ? "Montant invalide" : String(e),
+    });
     return z.NEVER;
   }
 });

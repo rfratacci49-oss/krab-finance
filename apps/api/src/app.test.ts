@@ -42,10 +42,20 @@ suite("API", () => {
     if (cookie) headers.Cookie = cookie;
     const encoded = encodeURIComponent(JSON.stringify(superjson.serialize(input)));
     const res = mutation
-      ? await app.request(`/trpc/${path}`, { method: "POST", headers, body: JSON.stringify(superjson.serialize(input)) })
+      ? await app.request(`/trpc/${path}`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(superjson.serialize(input)),
+        })
       : await app.request(`/trpc/${path}?input=${encoded}`, { headers });
-    const body = (await res.json()) as { result?: { data: Parameters<typeof superjson.deserialize>[0] }; error?: unknown };
-    return { status: res.status, data: body.result ? superjson.deserialize(body.result.data) : undefined };
+    const body = (await res.json()) as {
+      result?: { data: Parameters<typeof superjson.deserialize>[0] };
+      error?: unknown;
+    };
+    return {
+      status: res.status,
+      data: body.result ? superjson.deserialize(body.result.data) : undefined,
+    };
   };
 
   it("health répond", async () => {
@@ -67,7 +77,12 @@ suite("API", () => {
     const created = await call(
       cookie,
       "account.create",
-      { name: "Livret A", type: "savings_regulated", initialBalance: "1 234,56", openingDate: "2026-01-01" },
+      {
+        name: "Livret A",
+        type: "savings_regulated",
+        initialBalance: "1 234,56",
+        openingDate: "2026-01-01",
+      },
       true,
     );
     expect(created.status).toBe(200);
@@ -79,7 +94,12 @@ suite("API", () => {
   it("isole les données entre utilisateurs", async () => {
     const alice = await signUp();
     const bob = await signUp();
-    const created = await call(alice.cookie, "account.create", { name: "Secret", type: "checking", openingDate: "2026-01-01" }, true);
+    const created = await call(
+      alice.cookie,
+      "account.create",
+      { name: "Secret", type: "checking", openingDate: "2026-01-01" },
+      true,
+    );
     const id = (created.data as { id: string }).id;
     const bobList = await call(bob.cookie, "account.list");
     expect(bobList.data).toEqual([]);

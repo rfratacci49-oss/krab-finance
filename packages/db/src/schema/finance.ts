@@ -39,7 +39,13 @@ export const paymentMethodType = pgEnum("payment_method_type", [
   "other",
 ]);
 export const categoryKind = pgEnum("category_kind", ["expense", "income"]);
-export const categoryGroup = pgEnum("category_group", ["fixed", "variable", "savings", "income", "system"]);
+export const categoryGroup = pgEnum("category_group", [
+  "fixed",
+  "variable",
+  "savings",
+  "income",
+  "system",
+]);
 export const transactionType = pgEnum("transaction_type", [
   "expense",
   "income",
@@ -50,7 +56,12 @@ export const transactionType = pgEnum("transaction_type", [
 export const transactionStatus = pgEnum("transaction_status", ["planned", "pending", "cleared"]);
 export const budgetPeriodStatus = pgEnum("budget_period_status", ["draft", "active", "closed"]);
 export const rolloverMode = pgEnum("rollover_mode", ["none", "carry_remaining", "carry_overspent"]);
-export const projectStatus = pgEnum("project_status", ["planned", "active", "completed", "archived"]);
+export const projectStatus = pgEnum("project_status", [
+  "planned",
+  "active",
+  "completed",
+  "archived",
+]);
 
 // ── Banques, comptes, moyens de paiement ────────────────────────────────────
 export const institution = pgTable("institution", {
@@ -70,9 +81,13 @@ export const account = pgTable(
     institutionId: uuid().references(() => institution.id, { onDelete: "set null" }),
     name: text().notNull(),
     type: accountType().notNull(),
-    initialBalance: money().notNull().default(sql`0`),
+    initialBalance: money()
+      .notNull()
+      .default(sql`0`),
     /** Solde matérialisé, mis à jour dans la même transaction SQL que chaque écriture. */
-    currentBalance: money().notNull().default(sql`0`),
+    currentBalance: money()
+      .notNull()
+      .default(sql`0`),
     currency: currency(),
     openingDate: date({ mode: "string" }).notNull(),
     color: text(),
@@ -105,7 +120,9 @@ export const paymentMethod = pgTable(
     archivedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
-  (t) => [check("payment_method_last4_check", sql`${t.last4} IS NULL OR ${t.last4} ~ '^[0-9]{4}$'`)],
+  (t) => [
+    check("payment_method_last4_check", sql`${t.last4} IS NULL OR ${t.last4} ~ '^[0-9]{4}$'`),
+  ],
 );
 
 // ── Catégories ──────────────────────────────────────────────────────────────
@@ -220,7 +237,10 @@ export const transaction = pgTable(
       "transaction_sign_check",
       sql`(${t.type} = 'expense' AND ${t.amount} < 0) OR (${t.type} IN ('income','refund') AND ${t.amount} > 0) OR ${t.type} IN ('transfer','adjustment')`,
     ),
-    check("transaction_transfer_check", sql`(${t.type} = 'transfer') = (${t.transferId} IS NOT NULL)`),
+    check(
+      "transaction_transfer_check",
+      sql`(${t.type} = 'transfer') = (${t.transferId} IS NOT NULL)`,
+    ),
   ],
 );
 
@@ -292,7 +312,10 @@ export const budgetLine = pgTable(
     sortOrder: integer().notNull().default(0),
     ...timestamps,
   },
-  (t) => [index().on(t.budgetPeriodId), check("budget_line_planned_positive", sql`${t.planned} >= 0`)],
+  (t) => [
+    index().on(t.budgetPeriodId),
+    check("budget_line_planned_positive", sql`${t.planned} >= 0`),
+  ],
 );
 
 // ── Journal d'audit ─────────────────────────────────────────────────────────
