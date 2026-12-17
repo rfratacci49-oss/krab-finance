@@ -78,12 +78,13 @@ test.describe("Transactions", () => {
   test("suppression puis « Annuler » restaure la transaction et le solde", async ({ page }) => {
     await addTransaction(page, { amount: "45,90", label: "Pharmacie", category: "Santé" });
 
+    // Transaction simple : pas de confirmation, suppression directe annulable 10 s.
     await page.getByRole("button", { name: "Supprimer Pharmacie" }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Supprimer cette transaction ?" });
-    await expect(confirm).toContainText(eur("-45,90"));
-    await confirm.getByRole("button", { name: "Supprimer" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-    const toast = page.getByRole("status").filter({ hasText: "Transaction supprimée" });
+    const toast = page
+      .getByRole("status")
+      .filter({ hasText: "Transaction « Pharmacie » supprimée" });
     await expect(toast).toBeVisible();
     await expect(txRow(page, "Pharmacie")).toHaveCount(0);
 

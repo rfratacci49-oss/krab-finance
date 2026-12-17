@@ -73,7 +73,7 @@ export function BudgetsView() {
       onSuccess: async (res) => {
         await invalidate();
         toast({
-          message: `${res.copied} ligne(s) reprise(s) de ${formatMonth(String(res.from).slice(0, 7))}`,
+          message: `${res.copied} ${res.copied > 1 ? "lignes reprises" : "ligne reprise"} de ${formatMonth(String(res.from).slice(0, 7))}`,
           tone: "success",
         });
       },
@@ -133,6 +133,11 @@ export function BudgetsView() {
                   {copy.error.data?.code === "NOT_FOUND"
                     ? "Aucun budget précédent à reprendre : crée un budget vide."
                     : errorMessage(copy.error)}
+                </p>
+              ) : null}
+              {create.error ? (
+                <p role="alert" className="text-sm text-danger">
+                  {errorMessage(create.error, "Impossible de créer le budget.")}
                 </p>
               ) : null}
             </div>
@@ -337,7 +342,7 @@ function BudgetLineRow({
   const positiveGoal = line.group === "income" || line.group === "savings";
   const tone = positiveGoal ? "ok" : line.status;
   const iconBtn =
-    "grid size-8 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary";
+    "grid size-11 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary md:size-8";
   return (
     <li className="grid gap-x-6 gap-y-2 px-4 py-3.5 sm:px-5 md:grid-cols-[minmax(0,1fr)_15rem_auto] lg:grid-cols-[minmax(0,1fr)_17rem_auto]">
       <div className="flex min-w-0 items-center gap-3">
@@ -371,8 +376,9 @@ function BudgetLineRow({
           {formatBp(line.consumedBp)}
         </p>
       </div>
-      <div className="flex items-center justify-between gap-4 md:justify-end">
-        <dl className="grid flex-1 grid-cols-3 gap-2 text-right text-sm tabular-nums md:flex-none md:grid-cols-[6.5rem_5.5rem_6.5rem]">
+      {/* Sous md, les actions passent sur leur propre ligne pour ne pas chevaucher les montants. */}
+      <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-end md:gap-4">
+        <dl className="grid grid-cols-3 gap-2 text-right text-sm tabular-nums md:grid-cols-[6.5rem_5.5rem_6.5rem]">
           <div>
             <dt className="text-xs text-fg-muted">Prévu</dt>
             <dd className="font-medium">{money(line.planned)}</dd>
@@ -395,7 +401,7 @@ function BudgetLineRow({
             </dd>
           </div>
         </dl>
-        <div className="flex">
+        <div className="-mr-2 flex justify-end md:mr-0">
           <button
             type="button"
             className={iconBtn}
@@ -580,7 +586,7 @@ function ExpectedIncomeForm({
         placeholder="0,00"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        autoFocus
+        data-autofocus
       />
       {set.error ? (
         <p className="text-sm text-danger" role="alert">

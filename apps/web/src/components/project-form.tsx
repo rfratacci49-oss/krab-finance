@@ -77,7 +77,7 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
         required
-        autoFocus
+        data-autofocus
       />
       <TextAreaField
         label="Description"

@@ -155,7 +155,8 @@ export function PlannedVsActualChart({
           <Bar
             dataKey="planned"
             name="Prévu"
-            fill={CHART_COLORS.border}
+            fill={CHART_COLORS.muted}
+            fillOpacity={0.45}
             radius={[0, 4, 4, 0]}
             barSize={12}
           />

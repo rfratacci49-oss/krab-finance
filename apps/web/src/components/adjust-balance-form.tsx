@@ -67,7 +67,7 @@ export function AdjustBalanceForm({ account, onDone }: { account: Account; onDon
         onChange={(e) => setTarget(e.target.value)}
         error={errors.targetBalance}
         required
-        autoFocus
+        data-autofocus
       />
       <TextField
         label="Date"

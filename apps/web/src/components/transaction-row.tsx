@@ -70,10 +70,10 @@ export function TransactionRow({
         : (categoryColor(categories, firstSplit?.categoryId) ?? "var(--kf-text-muted)");
 
   const iconBtn =
-    "grid size-8 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary";
+    "grid size-11 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary md:size-8";
 
   return (
-    <li className="group flex items-center gap-3 px-4 py-3 sm:px-5">
+    <li className="group flex flex-wrap items-center gap-x-3 px-4 py-3 sm:flex-nowrap sm:px-5">
       <span
         className="grid size-9 shrink-0 place-items-center rounded-full"
         style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
@@ -114,7 +114,8 @@ export function TransactionRow({
       <p className={cn("shrink-0 text-right font-semibold tabular-nums", amountTone[tx.type])}>
         {isTransfer && mergeTransfer ? money(abs(tx.amount)) : signedMoney(tx.amount)}
       </p>
-      <div className="flex shrink-0 items-center gap-0.5 sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+      {/* Sous sm, les actions (cibles de 44 px) passent sous le libellé pour ne pas le tronquer. */}
+      <div className="-mr-2 -mb-2 flex basis-full items-center justify-end gap-0.5 sm:mr-0 sm:mb-0 sm:shrink-0 sm:basis-auto sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
         {editable && onEdit ? (
           <button
             type="button"

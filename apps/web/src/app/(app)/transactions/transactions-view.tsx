@@ -3,7 +3,7 @@
 import { useTRPC } from "@krab/api-client";
 import { Button, EmptyState, SelectField, Sheet, Skeleton, cn } from "@krab/ui-web";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, Plus, Search, X } from "lucide-react";
+import { ArrowRightLeft, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { MonthSwitcher } from "@/components/month-switcher";
@@ -47,6 +47,7 @@ export function TransactionsView() {
   const [search, setSearch] = useState("");
   const [pages, setPages] = useState(1);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Recherche différée pour ne pas interroger l'API à chaque frappe.
   useEffect(() => {
@@ -106,6 +107,7 @@ export function TransactionsView() {
     projects: projects.data ?? [],
   };
   const hasFilters = !!(accountId || categoryId || projectId || type || search);
+  const activeFilters = [accountId, categoryId, projectId, type].filter(Boolean).length;
 
   return (
     <>
@@ -157,7 +159,25 @@ export function TransactionsView() {
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {/* Sous md, les 4 filtres sont regroupés derrière un bouton pour libérer l'écran. */}
+        <Button
+          type="button"
+          variant="secondary"
+          className="min-h-11 w-fit md:hidden"
+          aria-expanded={filtersOpen}
+          aria-controls="transaction-filters"
+          onClick={() => setFiltersOpen((v) => !v)}
+        >
+          <SlidersHorizontal className="size-4" aria-hidden />
+          {activeFilters ? `Filtres (${activeFilters})` : "Filtres"}
+        </Button>
+        <div
+          id="transaction-filters"
+          className={cn(
+            "grid-cols-2 gap-3 md:grid lg:grid-cols-4",
+            filtersOpen ? "grid" : "hidden",
+          )}
+        >
           <SelectField
             label="Compte"
             value={accountId}

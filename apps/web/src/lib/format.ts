@@ -59,7 +59,17 @@ export function monthBounds(month: string) {
   };
 }
 
-/** Points de base (10 000 = 100 %) → pourcentage lisible (« 82 % »). Affichage uniquement. */
-export const formatBp = (bp: bigint) => `${(bp / 100n).toString()} %`;
+/**
+ * Points de base (10 000 = 100 %) → pourcentage lisible (« 82 % »). Affichage uniquement.
+ * Valeur non nulle sous 1 % → « < 1 % » ; au-delà de 100 %, arrondi supérieur (100,5 % → « 101 % »).
+ */
+export function formatBp(bp: bigint): string {
+  const sign = bp < 0n ? "-" : "";
+  const abs = bp < 0n ? -bp : bp;
+  if (abs > 0n && abs < 100n) return `${sign === "-" ? "> -1" : "< 1"} %`;
+  // Au-delà de 100 %, on arrondit vers le haut : un dépassement ne doit jamais afficher « 100 % ».
+  const whole = abs > 10_000n ? (abs + 99n) / 100n : abs / 100n;
+  return `${sign}${whole.toString()} %`;
+}
 /** Points de base → largeur de barre (0–100). Conversion d'affichage uniquement. */
 export const bpToPercent = (bp: bigint) => Number(bp) / 100;

@@ -17,7 +17,7 @@ import { Plus, Split, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { categoryOptions } from "@/lib/categories";
 import { errorMessage, fieldErrors } from "@/lib/errors";
-import { money, moneyInputValue, todayIso } from "@/lib/format";
+import { formatDate, money, moneyInputValue, todayIso } from "@/lib/format";
 import type { Account, Category, Project, TransactionItem } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
@@ -27,6 +27,9 @@ interface Line {
   amount: string;
   categoryId: string;
   projectId: string;
+  /** Non éditables ici, mais conservés en modification (sinon perdus à l'enregistrement). */
+  projectCategoryId: string;
+  note: string | null;
 }
 
 const TYPE_OPTIONS: { value: TxType; label: string; activeClassName: string }[] = [
@@ -51,6 +54,8 @@ const newLine = (partial: Partial<Line> = {}): Line => ({
   amount: "",
   categoryId: "",
   projectId: "",
+  projectCategoryId: "",
+  note: null,
   ...partial,
 });
 
@@ -103,10 +108,14 @@ export function TransactionForm({
             amount: moneyInputValue(abs(s.amount)),
             categoryId: s.categoryId ?? "",
             projectId: s.projectId ?? "",
+            projectCategoryId: s.projectCategoryId ?? "",
+            note: s.note ?? null,
           }),
         )
       : [newLine(), newLine()],
   );
+  const [paymentMethodId, setPaymentMethodId] = useState(transaction?.paymentMethodId ?? "");
+  const [refundOfId, setRefundOfId] = useState(transaction?.refundOfId ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const kind = type === "income" ? "income" : "expense";
@@ -118,6 +127,26 @@ export function TransactionForm({
     { value: "", label: "Aucun projet" },
     ...projects.map((p) => ({ value: p.id, label: p.name })),
   ];
+
+  const paymentMethods = useQuery(trpc.paymentMethod.list.queryOptions());
+  const accountMethods = (paymentMethods.data ?? []).filter((m) => m.accountId === accountId);
+  const refundCandidates = useQuery(
+    trpc.transaction.list.queryOptions(
+      { types: ["expense"], accountId, limit: 50 },
+      { enabled: type === "refund" && !!accountId },
+    ),
+  );
+  const refundOptions = [
+    { value: "", label: "Aucune (facultatif)" },
+    ...(refundCandidates.data?.items ?? []).map((t) => ({
+      value: t.id,
+      label: `${formatDate(t.date)} · ${t.label} · ${money(abs(t.amount))}`,
+    })),
+  ];
+  // En modification, la dépense d'origine peut être hors des 50 plus récentes : on la garde.
+  if (refundOfId && !refundOptions.some((o) => o.value === refundOfId)) {
+    refundOptions.push({ value: refundOfId, label: "Dépense d'origine actuelle" });
+  }
 
   const projectDetail = useQuery(
     trpc.project.get.queryOptions({ id: projectId }, { enabled: !!projectId && !splitMode }),
@@ -173,14 +202,16 @@ export function TransactionForm({
             amount: l.amount,
             categoryId: l.categoryId || null,
             projectId: l.projectId || null,
+            projectCategoryId: l.projectId ? l.projectCategoryId || null : null,
+            note: l.note,
           }))
         : undefined,
       // En modification, on conserve les attributs non éditables ici.
       status: transaction?.status ?? "cleared",
       isExceptional: transaction?.isExceptional ?? false,
       payee: transaction?.payee ?? null,
-      paymentMethodId: transaction?.paymentMethodId ?? null,
-      refundOfId: type === "refund" ? (transaction?.refundOfId ?? null) : null,
+      paymentMethodId: paymentMethodId || null,
+      refundOfId: type === "refund" ? refundOfId || null : null,
     };
     if (editing) {
       const parsed = transactionUpdateInput.safeParse({ ...base, id: transaction.id });
@@ -216,7 +247,7 @@ export function TransactionForm({
           onChange={(e) => setAmount(e.target.value)}
           error={errors.amount}
           required
-          autoFocus={!editing}
+          data-autofocus={editing ? undefined : true}
         />
         <TextField
           label="Date"
@@ -238,7 +269,12 @@ export function TransactionForm({
       <SelectField
         label="Compte"
         value={accountId}
-        onChange={(e) => setAccountId(e.target.value)}
+        onChange={(e) => {
+          setAccountId(e.target.value);
+          // Moyen de paiement et dépense d'origine dépendent du compte.
+          setPaymentMethodId("");
+          setRefundOfId("");
+        }}
         error={errors.accountId ? "Choisis un compte" : undefined}
         options={
           accounts.length
@@ -246,6 +282,37 @@ export function TransactionForm({
             : [{ value: "", label: "Aucun compte : crée-en un d'abord" }]
         }
       />
+
+      <SelectField
+        label="Moyen de paiement (facultatif)"
+        value={paymentMethodId}
+        onChange={(e) => setPaymentMethodId(e.target.value)}
+        error={errors.paymentMethodId}
+        disabled={!accountMethods.length && !paymentMethodId}
+        options={[
+          {
+            value: "",
+            label: accountMethods.length ? "Non précisé" : "Aucun moyen de paiement pour ce compte",
+          },
+          ...accountMethods.map((m) => ({
+            value: m.id,
+            label: m.last4 ? `${m.name} •••• ${m.last4}` : m.name,
+          })),
+          ...(paymentMethodId && !accountMethods.some((m) => m.id === paymentMethodId)
+            ? [{ value: paymentMethodId, label: "Moyen de paiement actuel" }]
+            : []),
+        ]}
+      />
+      {type === "refund" ? (
+        <SelectField
+          label="Dépense d'origine (facultatif)"
+          value={refundOfId}
+          onChange={(e) => setRefundOfId(e.target.value)}
+          error={errors.refundOfId}
+          disabled={!accountId}
+          options={refundOptions}
+        />
+      ) : null}
 
       <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
         <p className="text-sm font-medium">{splitMode ? "Ventilation" : "Affectation"}</p>
@@ -302,7 +369,9 @@ export function TransactionForm({
                 label="Projet"
                 className="sm:col-span-2"
                 value={l.projectId}
-                onChange={(e) => setLine(l.key, { projectId: e.target.value })}
+                onChange={(e) =>
+                  setLine(l.key, { projectId: e.target.value, projectCategoryId: "" })
+                }
                 options={projectOptions}
               />
             </fieldset>

@@ -19,6 +19,7 @@
   --color-transfer: var(--kf-transfer);
   --color-warning: var(--kf-warning);
   --color-danger: var(--kf-danger);
+  --color-danger-fg: var(--kf-danger-text);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
