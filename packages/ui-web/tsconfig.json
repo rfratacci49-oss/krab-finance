@@ -1,5 +1,5 @@
 {
   "extends": "@krab/config/tsconfig.base.json",
-  "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2023", "DOM"] },
+  "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2024", "DOM"] },
   "include": ["src"]
 }
