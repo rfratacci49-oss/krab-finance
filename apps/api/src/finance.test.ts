@@ -218,6 +218,15 @@ suite("scénario financier", () => {
     expect((await api.account.list()).find((a) => a.id === courant)!.currentBalance).toBe(176000n);
   });
 
+  it("dupliquer crée une copie en attente à la date choisie, avec les mêmes ventilations", async () => {
+    const copy = await api.transaction.duplicate({ id: groceries, date: "2026-03-02" });
+    expect(copy.status).toBe("pending");
+    expect(copy.amount).toBe(-6000n);
+    const listed = (await api.transaction.list({ from: "2026-03-01", to: "2026-03-31" })).items;
+    expect(new Set(listed[0]!.splits.map((s) => s.amount))).toEqual(new Set([-4000n, -2000n]));
+    await api.transaction.delete({ id: copy.id });
+  });
+
   it("supprimer un transfert supprime ses deux jambes", async () => {
     const t = await api.transaction.transfer({
       fromAccountId: courant,

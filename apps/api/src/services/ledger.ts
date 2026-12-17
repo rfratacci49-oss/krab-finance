@@ -361,7 +361,8 @@ export async function duplicateTransaction(
     label: old.label,
     payee: old.payee,
     paymentMethodId: old.paymentMethodId,
-    status: "cleared",
+    // R5 : une copie est « en attente » tant qu'elle n'est pas pointée.
+    status: "pending",
     isExceptional: old.isExceptional,
     note: old.note,
     splits: splits.map((s) => ({

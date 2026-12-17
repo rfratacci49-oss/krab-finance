@@ -201,3 +201,34 @@ export const evolutionInput = z.object({
   endMonth: monthKey,
   months: z.number().int().min(1).max(36).default(12),
 });
+
+// ── Moyens de paiement ───────────────────────────────────────────────────────
+export const PAYMENT_METHOD_TYPES = [
+  "debit_card",
+  "deferred_card",
+  "cheque",
+  "transfer",
+  "direct_debit",
+  "cash",
+  "other",
+] as const;
+export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHOD_TYPES)[number], string> = {
+  debit_card: "Carte (débit immédiat)",
+  deferred_card: "Carte (débit différé)",
+  cheque: "Chèque",
+  transfer: "Virement",
+  direct_debit: "Prélèvement",
+  cash: "Espèces",
+  other: "Autre",
+};
+export const paymentMethodCreateInput = z.object({
+  accountId: z.uuid(),
+  type: z.enum(PAYMENT_METHOD_TYPES),
+  name: z.string().trim().min(1, "Le nom est requis").max(60),
+  /** 4 derniers chiffres au plus : jamais le numéro complet. */
+  last4: z
+    .string()
+    .regex(/^\d{4}$/, "4 chiffres")
+    .nullish(),
+  color: hexColor.nullish(),
+});

@@ -191,6 +191,9 @@ importers:
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5
+      '@trpc/server':
+        specifier: 11.36.17
+        version: 11.36.17(@types/ws@7.4.7)(next@16.5.3(@playwright/test@1.63.0)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -7237,6 +7240,13 @@ snapshots:
     optionalDependencies:
       '@types/ws': 7.4.7
       next: 16.5.3(@babel/core@7.29.20)(@playwright/test@1.63.0)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
+  '@trpc/server@11.36.17(@types/ws@7.4.7)(next@16.5.3(@playwright/test@1.63.0)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)':
+    dependencies:
+      typescript: 6.0.3
+    optionalDependencies:
+      '@types/ws': 7.4.7
+      next: 16.5.3(@playwright/test@1.63.0)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
 
   '@trpc/server@11.36.17(@types/ws@7.4.7)(next@16.5.3(@playwright/test@1.63.0)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@6.0.3)':
     dependencies:
