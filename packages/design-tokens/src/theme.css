@@ -13,6 +13,7 @@
   --kf-transfer: #0369a1;
   --kf-warning: #b45309;
   --kf-danger: #dc2626;
+  --kf-danger-text: #ffffff;
 }
 .dark {
   --kf-background: #09090b;
@@ -28,4 +29,5 @@
   --kf-transfer: #38bdf8;
   --kf-warning: #fbbf24;
   --kf-danger: #f87171;
+  --kf-danger-text: #0b0b12;
 }

@@ -166,7 +166,7 @@ export function SegmentedControl<T extends string>({
           <label
             key={o.value}
             className={cn(
-              "cursor-pointer rounded-md px-3 py-1.5 text-center text-sm font-medium transition",
+              "grid min-h-11 cursor-pointer place-items-center rounded-md px-3 py-1.5 text-center text-sm font-medium transition md:min-h-0",
               "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary",
               value === o.value
                 ? cn("bg-surface shadow-sm", o.activeClassName ?? "text-fg")

@@ -4,9 +4,13 @@ import { X } from "./icons";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { cn } from "./cn";
 
+const FIELD_SELECTOR =
+  "input:not([type=hidden]):not([disabled]):not([type=radio]:not(:checked)), select:not([disabled]), textarea:not([disabled])";
+
 /**
  * Panneau latéral (droite sur grand écran, plein écran sur mobile) basé sur `<dialog>` :
  * piège du focus, fermeture par Échap et restitution du focus gérés par le navigateur.
+ * À l'ouverture, le focus va sur le champ marqué `data-autofocus`, sinon sur le premier champ.
  */
 export function Sheet({
   open,
@@ -24,12 +28,21 @@ export function Sheet({
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const descId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      const body = bodyRef.current;
+      const target =
+        body?.querySelector<HTMLElement>("[data-autofocus]") ??
+        body?.querySelector<HTMLElement>(FIELD_SELECTOR);
+      target?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -37,6 +50,7 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      aria-describedby={open && description ? descId : undefined}
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault();
@@ -59,18 +73,22 @@ export function Sheet({
               <h2 id={titleId} className="text-lg font-semibold tracking-tight">
                 {title}
               </h2>
-              {description ? <p className="mt-0.5 text-sm text-fg-muted">{description}</p> : null}
+              {description ? (
+                <p id={descId} className="mt-0.5 text-sm text-fg-muted">
+                  {description}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-2 text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary"
+              className="grid size-11 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary md:size-8"
               aria-label="Fermer"
             >
               <X className="size-4" />
             </button>
           </header>
-          <div className="flex-1 overflow-y-auto px-5 pt-5">
+          <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 pt-5">
             <div className="pb-5">{children}</div>
           </div>
         </div>
@@ -154,7 +172,7 @@ export function ConfirmDialog({
               className={cn(
                 "inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium hover:opacity-90 disabled:opacity-50",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                tone === "danger" ? "bg-danger text-white" : "bg-primary text-primary-fg",
+                tone === "danger" ? "bg-danger text-danger-fg" : "bg-primary text-primary-fg",
               )}
             >
               {confirmLabel}
