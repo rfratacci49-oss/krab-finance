@@ -101,3 +101,19 @@ export async function audit(
         : JSON.parse(JSON.stringify(diff, (_k, v) => (typeof v === "bigint" ? v.toString() : v))),
   });
 }
+
+/**
+ * Verrouille les comptes (SELECT … FOR UPDATE, dans l'ordre des identifiants pour éviter les interblocages).
+ * À appeler au début de toute écriture : deux opérations concurrentes sur un même compte sont sérialisées,
+ * et le recalcul du solde voit toujours les écritures déjà validées.
+ */
+export async function lockAccounts(db: Db, accountIds: string[]) {
+  const ids = [...new Set(accountIds)].sort();
+  if (ids.length === 0) return;
+  await db
+    .select({ id: schema.account.id })
+    .from(schema.account)
+    .where(inArray(schema.account.id, ids))
+    .orderBy(schema.account.id)
+    .for("update");
+}

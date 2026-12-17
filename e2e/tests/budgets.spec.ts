@@ -80,13 +80,13 @@ test("budget du mois : lignes, consommé, restant, dépassement et reprise sur l
   await expect(summaryValue(page, "Reste à dépenser")).toHaveText(eur("179,55"));
   await expect(courses.getByText("Dépassé")).toHaveCount(0);
 
-  // Deuxième dépense : 120,45 + 200,00 = 320,45 > 300,00 → dépassement de 20,45.
+  // Deuxième dépense : 120,45 + 200,00 = 320,45 > 300,00 → dépassement de 20,45 (106,8 % affiché 107 %).
   await addTransaction(page, { amount: "200,00", label: "Marché", category: "Courses" });
   await goTo(page, "Budgets");
   await expect(courses).toContainText(`Dépensé ${eur("320,45")} / ${eur("300,00")}`);
   await expect(lineValue(courses, "Restant")).toHaveText(eur("-20,45"));
   await expect(courses.getByText("Dépassé", { exact: true })).toBeVisible();
-  await expect(courses.getByRole("progressbar")).toHaveAccessibleName(/Courses : 106 %/);
+  await expect(courses.getByRole("progressbar")).toHaveAccessibleName(/Courses : 107 %/);
   // Le salaire non encore reçu et le loyer non payé ne sont pas en dépassement.
   await expect(logement.getByText("Dépassé")).toHaveCount(0);
 
@@ -94,7 +94,7 @@ test("budget du mois : lignes, consommé, restant, dépassement et reprise sur l
   await page.getByRole("button", { name: "Mois suivant" }).click();
   await expect(page.getByText(/Pas encore de budget pour/)).toBeVisible();
   await page.getByRole("button", { name: "Reprendre le mois précédent" }).click();
-  await expect(page.getByRole("status")).toContainText("3 ligne(s) reprise(s)");
+  await expect(page.getByRole("status")).toContainText("3 lignes reprises");
 
   await expect(lineValue(salaire, "Prévu")).toHaveText(eur("2 100,00"));
   await expect(lineValue(logement, "Prévu")).toHaveText(eur("750,50"));

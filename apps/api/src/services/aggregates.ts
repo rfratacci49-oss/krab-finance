@@ -66,6 +66,24 @@ export async function netSavings(db: Db, userId: string, month: string) {
   return row?.total ?? 0n;
 }
 
+/** Épargne nette du mois par compte d'épargne (transferts uniquement). */
+export async function savingsByAccount(db: Db, userId: string, month: string) {
+  const { start, endExclusive } = monthRange(month);
+  const rows = await db
+    .select({ accountId: transaction.accountId, total: sumCents(transaction.amount) })
+    .from(transaction)
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(
+      and(
+        real(userId, start, endExclusive),
+        eq(transaction.type, "transfer"),
+        inArray(account.type, [...SAVINGS_ACCOUNT_TYPES]),
+      ),
+    )
+    .groupBy(transaction.accountId);
+  return new Map(rows.map((r) => [r.accountId, r.total]));
+}
+
 /** Revenus et dépenses nettes d'un mois (transferts et ajustements exclus, ventilations comptées une fois). */
 export async function monthTotals(db: Db, userId: string, month: string) {
   const { start, endExclusive } = monthRange(month);

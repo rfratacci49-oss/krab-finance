@@ -36,6 +36,7 @@ import {
   assertProjectCategories,
   audit,
   notFound,
+  lockAccounts,
   recomputeBalance,
 } from "./common";
 
@@ -77,8 +78,12 @@ async function validateRefs(
   userId: string,
   input: CreateInput,
   splits: ReturnType<typeof buildSplits>["splits"],
+  /** En modification : un compte ou moyen de paiement archivé reste accepté s'il n'a pas changé. */
+  old?: { accountId: string; paymentMethodId: string | null },
 ) {
-  await assertOwned(db, userId, "account", [input.accountId]);
+  await assertOwned(db, userId, "account", [input.accountId], {
+    allowArchived: old?.accountId === input.accountId,
+  });
   await assertOwned(
     db,
     userId,
@@ -92,7 +97,21 @@ async function validateRefs(
     "project",
     splits.map((s) => s.projectId),
   );
-  await assertOwned(db, userId, "paymentMethod", [input.paymentMethodId]);
+  await assertOwned(db, userId, "paymentMethod", [input.paymentMethodId], {
+    allowArchived: !!old && old.paymentMethodId === (input.paymentMethodId ?? null),
+  });
+  if (input.paymentMethodId) {
+    const [pm] = await db
+      .select({ accountId: schema.paymentMethod.accountId })
+      .from(schema.paymentMethod)
+      .where(eq(schema.paymentMethod.id, input.paymentMethodId));
+    if (pm?.accountId !== input.accountId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Ce moyen de paiement n'est pas rattaché à ce compte",
+      });
+    }
+  }
   await assertProjectCategories(db, splits);
   // Le type de catégorie doit correspondre : pas de catégorie de revenu sur une dépense.
   const catIds = splits.map((s) => s.categoryId).filter((x): x is string => !!x);
@@ -151,6 +170,7 @@ export async function createTransaction(
   const { amount, splits } = buildSplits(input);
   return db.transaction(async (tx) => {
     await validateRefs(tx, userId, input, splits);
+    await lockAccounts(tx, [input.accountId]);
     const [created] = await tx
       .insert(transaction)
       .values({
@@ -195,7 +215,8 @@ export async function updateTransaction(
         message: "Un transfert ou un ajustement se supprime puis se recrée",
       });
     }
-    await validateRefs(tx, userId, input, splits);
+    await validateRefs(tx, userId, input, splits, old);
+    await lockAccounts(tx, [old.accountId, input.accountId]);
     // Ventilations remplacées puis montant mis à jour : l'invariant est vérifié en fin de transaction SQL.
     await tx.delete(transactionSplit).where(eq(transactionSplit.transactionId, id));
     const [updated] = await tx
@@ -256,6 +277,14 @@ async function setDeleted(
     const where = row.transferId
       ? and(eq(transaction.transferId, row.transferId), eq(transaction.userId, userId))
       : eq(transaction.id, id);
+    const legs = await tx
+      .select({ accountId: transaction.accountId })
+      .from(transaction)
+      .where(where);
+    await lockAccounts(
+      tx,
+      legs.map((l) => l.accountId),
+    );
     const touched = await tx
       .update(transaction)
       .set({ deletedAt: at })
@@ -275,6 +304,7 @@ export async function createTransfer(
 ) {
   return db.transaction(async (tx) => {
     await assertOwned(tx, userId, "account", [input.fromAccountId, input.toAccountId]);
+    await lockAccounts(tx, [input.fromAccountId, input.toAccountId]);
     const transferId = uuidv7();
     const base = {
       userId,
@@ -309,6 +339,7 @@ export async function adjustBalance(
 ) {
   return db.transaction(async (tx) => {
     await assertOwned(tx, userId, "account", [input.accountId]);
+    await lockAccounts(tx, [input.accountId]);
     await recomputeBalance(tx, input.accountId);
     const [acc] = await tx
       .select({ balance: account.currentBalance })
@@ -451,7 +482,7 @@ export async function listTransactions(
           accountId: transaction.accountId,
         })
         .from(transaction)
-        .where(inArray(transaction.transferId, transferIds))
+        .where(and(inArray(transaction.transferId, transferIds), eq(transaction.userId, userId)))
     : [];
   return {
     items: page.map((r) => ({

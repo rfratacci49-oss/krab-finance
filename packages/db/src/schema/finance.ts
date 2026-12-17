@@ -289,7 +289,9 @@ export const budgetPeriod = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex().on(t.userId, t.month),
+    uniqueIndex()
+      .on(t.userId, t.month)
+      .where(sql`${t.deletedAt} IS NULL`),
     check("budget_period_first_day", sql`EXTRACT(DAY FROM ${t.month}) = 1`),
   ],
 );

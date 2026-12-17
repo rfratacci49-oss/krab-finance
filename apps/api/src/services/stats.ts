@@ -1,10 +1,10 @@
 /** Statistiques du tableau de bord. Transferts et ajustements exclus des revenus / dépenses. */
-import { and, eq, inArray, isNull, lt, ne, schema } from "@krab/db";
+import { and, eq, gte, inArray, isNull, lt, ne, schema, sql } from "@krab/db";
 import { addMonths, monthRange } from "@krab/domain";
-import { monthTotals, netSavings, sumsByCategory } from "./aggregates";
+import { SAVINGS_ACCOUNT_TYPES, monthTotals, netSavings, sumsByCategory } from "./aggregates";
 import { type Db, sumCents } from "./common";
 
-const { category, account, transaction } = schema;
+const { category, account, transaction, transactionSplit } = schema;
 
 export async function monthOverview(db: Db, userId: string, month: string) {
   const totals = await monthTotals(db, userId, month);
@@ -34,41 +34,85 @@ export async function monthOverview(db: Db, userId: string, month: string) {
   return { month, ...totals, savings, byCategory };
 }
 
-/** Évolution mensuelle : revenus, dépenses, épargne nette et patrimoine en fin de mois. */
+/**
+ * Évolution mensuelle : revenus, dépenses, épargne nette et patrimoine en fin de mois.
+ * 4 requêtes groupées quel que soit le nombre de mois.
+ */
 export async function evolution(db: Db, userId: string, endMonth: string, months: number) {
   const list = Array.from({ length: months }, (_, i) => addMonths(endMonth, i - months + 1));
-  const accounts = await db
-    .select({ id: account.id, initial: account.initialBalance })
-    .from(account)
+  const start = monthRange(list[0]!).start;
+  const end = monthRange(endMonth).endExclusive;
+  const monthOf = sql<string>`to_char(${transaction.date}, 'YYYY-MM')`;
+  const real = and(
+    eq(transaction.userId, userId),
+    isNull(transaction.deletedAt),
+    ne(transaction.status, "planned"),
+  );
+
+  const flows = await db
+    .select({ month: monthOf, type: transaction.type, total: sumCents(transactionSplit.amount) })
+    .from(transactionSplit)
+    .innerJoin(transaction, eq(transaction.id, transactionSplit.transactionId))
     .where(
       and(
-        eq(account.userId, userId),
-        isNull(account.deletedAt),
-        eq(account.includeInNetWorth, true),
+        real,
+        gte(transaction.date, start),
+        lt(transaction.date, end),
+        inArray(transaction.type, ["expense", "income", "refund"]),
       ),
-    );
-  const initialTotal = accounts.reduce((a, x) => a + x.initial, 0n);
-  const ids = accounts.map((a) => a.id);
-  const result = [];
-  for (const m of list) {
-    const totals = await monthTotals(db, userId, m);
-    const savings = await netSavings(db, userId, m);
-    let netWorth = initialTotal;
-    if (ids.length) {
-      const [row] = await db
-        .select({ total: sumCents(transaction.amount) })
-        .from(transaction)
-        .where(
-          and(
-            inArray(transaction.accountId, ids),
-            isNull(transaction.deletedAt),
-            ne(transaction.status, "planned"),
-            lt(transaction.date, monthRange(m).endExclusive),
-          ),
-        );
-      netWorth += row?.total ?? 0n;
-    }
-    result.push({ month: m, ...totals, savings, netWorth });
-  }
-  return result;
+    )
+    .groupBy(monthOf, transaction.type);
+
+  const savings = await db
+    .select({ month: monthOf, total: sumCents(transaction.amount) })
+    .from(transaction)
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(
+      and(
+        real,
+        gte(transaction.date, start),
+        lt(transaction.date, end),
+        eq(transaction.type, "transfer"),
+        inArray(account.type, [...SAVINGS_ACCOUNT_TYPES]),
+      ),
+    )
+    .groupBy(monthOf);
+
+  // Patrimoine : soldes initiaux + écritures antérieures à la période, puis cumul mois par mois.
+  const netWorthAccounts = and(
+    eq(account.userId, userId),
+    isNull(account.deletedAt),
+    eq(account.includeInNetWorth, true),
+  );
+  const [initial] = await db
+    .select({ total: sumCents(account.initialBalance) })
+    .from(account)
+    .where(netWorthAccounts);
+  const [before] = await db
+    .select({ total: sumCents(transaction.amount) })
+    .from(transaction)
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(and(real, netWorthAccounts, lt(transaction.date, start)));
+  const movements = await db
+    .select({ month: monthOf, total: sumCents(transaction.amount) })
+    .from(transaction)
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(and(real, netWorthAccounts, gte(transaction.date, start), lt(transaction.date, end)))
+    .groupBy(monthOf);
+
+  let netWorth = (initial?.total ?? 0n) + (before?.total ?? 0n);
+  return list.map((m) => {
+    const get = (t: string) => flows.find((f) => f.month === m && f.type === t)?.total ?? 0n;
+    const income = get("income");
+    const expense = -get("expense") - get("refund");
+    netWorth += movements.find((x) => x.month === m)?.total ?? 0n;
+    return {
+      month: m,
+      income,
+      expense,
+      savingsCapacity: income - expense,
+      savings: savings.find((x) => x.month === m)?.total ?? 0n,
+      netWorth,
+    };
+  });
 }

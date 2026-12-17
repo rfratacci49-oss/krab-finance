@@ -3,7 +3,7 @@ import { and, asc, desc, eq, isNull, lt, schema } from "@krab/db";
 import { type BudgetLineState, budgetLineState, monthlyPlan, previousMonth } from "@krab/domain";
 import type { budgetLineInput } from "@krab/validation";
 import type { z } from "zod";
-import { netSavings, sumsByCategory } from "./aggregates";
+import { savingsByAccount, sumsByCategory } from "./aggregates";
 import { type Db, type Tx, assertOwned, notFound } from "./common";
 
 const { budgetPeriod, budgetLine, category } = schema;
@@ -47,7 +47,17 @@ async function consumedFor(
   lines: Awaited<ReturnType<typeof linesWithCategory>>,
 ) {
   const sums = await sumsByCategory(db, userId, month, { forMonthlyBudget: true });
-  const savings = await netSavings(db, userId, month);
+  const savingsMap = await savingsByAccount(db, userId, month);
+  const totalSavings = [...savingsMap.values()].reduce((a, v) => a + v, 0n);
+  // Épargne : une ligne liée à un compte suit ce compte ; la première ligne sans compte suit le reste
+  // (jamais deux fois le même transfert).
+  const savingsLines = lines.filter((l) => l.categoryGroup === "savings");
+  const attributed = savingsLines
+    .filter((l) => l.line.accountId)
+    .reduce((a, l) => a + (savingsMap.get(l.line.accountId!) ?? 0n), 0n);
+  const globalSavingsLineId = savingsLines.find((l) => !l.line.accountId)?.line.id;
+  // Sous-catégories ayant leur propre ligne : exclues de la ligne de la catégorie parente.
+  const ownLine = new Set(lines.map((l) => l.line.categoryId).filter(Boolean));
   const result = new Map<string, bigint>();
   for (const { line, categoryGroup, categoryKind } of lines) {
     if (!line.categoryId) {
@@ -55,11 +65,22 @@ async function consumedFor(
       continue;
     }
     if (categoryGroup === "savings") {
-      result.set(line.id, savings);
+      result.set(
+        line.id,
+        line.accountId
+          ? (savingsMap.get(line.accountId) ?? 0n)
+          : line.id === globalSavingsLineId
+            ? totalSavings - attributed
+            : 0n,
+      );
       continue;
     }
     const signed = sums
-      .filter((s) => s.categoryId === line.categoryId || s.parentId === line.categoryId)
+      .filter(
+        (s) =>
+          s.categoryId === line.categoryId ||
+          (s.parentId === line.categoryId && !ownLine.has(s.categoryId)),
+      )
       .reduce((a, s) => a + s.total, 0n);
     result.set(line.id, categoryKind === "income" ? signed : -signed);
   }

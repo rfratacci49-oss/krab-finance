@@ -1,0 +1,2 @@
+DROP INDEX "budget_period_user_id_month_index";--> statement-breakpoint
+CREATE UNIQUE INDEX "budget_period_user_id_month_index" ON "budget_period" USING btree ("user_id","month") WHERE "budget_period"."deleted_at" IS NULL;

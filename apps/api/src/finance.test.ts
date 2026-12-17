@@ -341,4 +341,162 @@ suite("scénario financier", () => {
     expect((await other.api.transaction.list({})).items).toEqual([]);
     expect(await other.api.budget.get({ month: "2026-01" })).toBeNull();
   });
+
+  it("concurrence : 20 écritures simultanées sur un même compte donnent un solde exact", async () => {
+    const { api: a } = await newUser();
+    const acc = (await a.account.create({ name: "C", type: "checking", openingDate: "2026-01-01" }))
+      .id;
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        a.transaction.create({
+          type: "income",
+          accountId: acc,
+          amount: "1,01",
+          date: "2026-01-02",
+          label: `R${i}`,
+        }),
+      ),
+    );
+    expect((await a.account.list()).find((x) => x.id === acc)!.currentBalance).toBe(2020n);
+  });
+
+  it("épargne : une ligne par livret, sans compter deux fois le même transfert", async () => {
+    const { api: a, cat: c } = await newUser();
+    const cc = (
+      await a.account.create({
+        name: "CC",
+        type: "checking",
+        initialBalance: "1000",
+        openingDate: "2026-01-01",
+      })
+    ).id;
+    const la = (
+      await a.account.create({ name: "LA", type: "savings_regulated", openingDate: "2026-01-01" })
+    ).id;
+    const ldds = (
+      await a.account.create({ name: "LDDS", type: "savings_regulated", openingDate: "2026-01-01" })
+    ).id;
+    await a.transaction.transfer({
+      fromAccountId: cc,
+      toAccountId: la,
+      amount: "100",
+      date: "2026-01-03",
+    });
+    await a.transaction.transfer({
+      fromAccountId: cc,
+      toAccountId: ldds,
+      amount: "30",
+      date: "2026-01-03",
+    });
+    await a.budget.upsertLine({
+      month: "2026-01",
+      name: "Livret A",
+      categoryId: c("Épargne"),
+      accountId: la,
+      planned: "100",
+    });
+    await a.budget.upsertLine({
+      month: "2026-01",
+      name: "Épargne autre",
+      categoryId: c("Épargne"),
+      planned: "50",
+    });
+    await a.budget.upsertLine({
+      month: "2026-01",
+      name: "Épargne bis",
+      categoryId: c("Épargne"),
+      planned: "0",
+    });
+    const b = (await a.budget.get({ month: "2026-01" }))!;
+    const l = (n: string) => b.lines.find((x) => x.name === n)!.consumed;
+    expect([l("Livret A"), l("Épargne autre"), l("Épargne bis")]).toEqual([10000n, 3000n, 0n]);
+  });
+
+  it("une ligne sur une sous-catégorie n'est pas comptée aussi dans la ligne parente", async () => {
+    const { api: a, cat: c } = await newUser();
+    const cc = (await a.account.create({ name: "CC", type: "checking", openingDate: "2026-01-01" }))
+      .id;
+    await a.transaction.create({
+      type: "expense",
+      accountId: cc,
+      amount: "540",
+      date: "2026-01-05",
+      label: "Loyer",
+      categoryId: c("Loyer"),
+    });
+    await a.transaction.create({
+      type: "expense",
+      accountId: cc,
+      amount: "36",
+      date: "2026-01-05",
+      label: "Box",
+      categoryId: c("Internet"),
+    });
+    await a.budget.upsertLine({
+      month: "2026-01",
+      name: "Logement",
+      categoryId: c("Logement"),
+      planned: "600",
+    });
+    await a.budget.upsertLine({
+      month: "2026-01",
+      name: "Loyer",
+      categoryId: c("Loyer"),
+      planned: "540",
+    });
+    const b = (await a.budget.get({ month: "2026-01" }))!;
+    expect(b.lines.find((x) => x.name === "Loyer")!.consumed).toBe(54000n);
+    expect(b.lines.find((x) => x.name === "Logement")!.consumed).toBe(3600n);
+  });
+
+  it("catégories : un seul niveau de sous-catégorie, nature non modifiable une fois utilisée", async () => {
+    const { api: a, cat: c } = await newUser();
+    await expect(
+      a.category.create({ name: "X", kind: "expense", group: "fixed", parentId: c("Loyer") }),
+    ).rejects.toThrow(/sous-catégorie/);
+    await expect(
+      a.category.create({ name: "X", kind: "income", group: "income", parentId: c("Logement") }),
+    ).rejects.toThrow(/même nature/);
+    await expect(
+      a.category.update({ id: c("Logement"), parentId: c("Transport") }),
+    ).rejects.toThrow(/sous-catégories/);
+    const cc = (await a.account.create({ name: "CC", type: "checking", openingDate: "2026-01-01" }))
+      .id;
+    await a.transaction.create({
+      type: "expense",
+      accountId: cc,
+      amount: "5",
+      date: "2026-01-05",
+      label: "Pain",
+      categoryId: c("Courses"),
+    });
+    await expect(a.category.update({ id: c("Courses"), kind: "income" })).rejects.toThrow(
+      /déjà utilisée/,
+    );
+  });
+
+  it("une transaction d'un compte archivé reste modifiable", async () => {
+    const { api: a } = await newUser();
+    const cc = (
+      await a.account.create({ name: "Ancien", type: "checking", openingDate: "2026-01-01" })
+    ).id;
+    const t = await a.transaction.create({
+      type: "expense",
+      accountId: cc,
+      amount: "5",
+      date: "2026-01-05",
+      label: "Pain",
+    });
+    await a.account.archive({ id: cc });
+    await expect(
+      a.transaction.update({
+        id: t.id,
+        type: "expense",
+        accountId: cc,
+        amount: "5",
+        date: "2026-01-05",
+        label: "Pain complet",
+      }),
+    ).resolves.toBeDefined();
+  });
 });
