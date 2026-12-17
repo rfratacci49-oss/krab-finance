@@ -89,7 +89,6 @@ jobs:
       TRUSTED_ORIGINS: http://localhost:3000
       NEXT_PUBLIC_API_URL: http://localhost:3001
       NEXT_TELEMETRY_DISABLED: 1
-      NODE_ENV: development
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -101,7 +100,9 @@ jobs:
       - run: pnpm --filter @krab/e2e exec playwright install --with-deps chromium
       - name: Démarrer l'API et le web
         run: |
-          pnpm --filter @krab/api start &
+          # NODE_ENV=development pour l'API seulement (URL localhost, pas de limitation de débit) ;
+          # Next.js exige NODE_ENV=production pour build/start.
+          NODE_ENV=development pnpm --filter @krab/api start &
           pnpm --filter @krab/web start &
           npx --yes wait-on@8 http://localhost:3001/health http://localhost:3000/connexion
       - run: pnpm --filter @krab/e2e e2e
