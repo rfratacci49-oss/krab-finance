@@ -13,3 +13,5 @@ export type BudgetLine = Budget["lines"][number];
 export type Upcoming = Out<Api["recurring"]["upcoming"]>;
 export type Occurrence = Upcoming["items"][number];
 export type Forecast = Out<Api["account"]["forecast"]>;
+export type GoalList = Out<Api["goal"]["list"]>;
+export type Goal = GoalList["goals"][number];

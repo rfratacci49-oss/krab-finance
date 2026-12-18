@@ -34,7 +34,7 @@ pnpm --filter @krab/e2e e2e      # projets Playwright « web » et « mobile »
 
 ## État actuel (phase 6, récurrences)
 
-299 tests unitaires et d'intégration (api 85, mobile 99, domain 94, validation 14, db 7) et 20 tests e2e Playwright (13 Web, 7 mobile sur l'aperçu web de l'app Expo, écran Pixel 7), tous verts. Détail : `docs/reports/rapport-tests-2026-12-18.md`.
+353 tests unitaires et d'intégration (api 112, mobile 111, domain 106, validation 17, db 7) et 22 tests e2e Playwright (15 Web, 7 mobile sur l'aperçu web de l'app Expo, écran Pixel 7), tous verts. Détail : `docs/reports/rapport-tests-2026-12-18.md`.
 
 Les 18 scénarios financiers de `apps/api/src/finance.test.ts` vérifient sur une vraie base : soldes, statistiques, transferts, remboursements, budgets (dont sous-catégories et épargne par livret, sans double comptage), report, projets hors budget mensuel, bornes de dates, isolation entre utilisateurs et 20 écritures simultanées.
 

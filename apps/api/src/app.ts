@@ -16,12 +16,26 @@ import {
   rateLimitConfigFor,
 } from "./rate-limit";
 import { appRouter } from "./router";
+import { ExportTooLargeError, buildExport } from "./services/export";
 import { RateLimitError } from "./trpc";
+import { exportInput } from "@krab/validation";
+import { TRPCError } from "@trpc/server";
 
 /** Taille maximale d'un corps de requête sur /trpc et /api/auth (audit E1). */
 export const MAX_BODY_BYTES = 100 * 1024;
 /** Nombre maximal d'appels dans un lot tRPC (audit E1). */
 export const MAX_BATCH_SIZE = 20;
+export const MAX_CONCURRENT_EXPORTS = 2;
+
+function createSemaphore(max: number) {
+  let used = 0;
+  return {
+    tryAcquire: () => (used < max ? (used++, true) : false),
+    release: () => {
+      used = Math.max(0, used - 1);
+    },
+  };
+}
 
 type AppEnv = { Variables: { clientIp: string | null } };
 
@@ -74,6 +88,8 @@ export function createApp({
 }) {
   const app = new Hono<AppEnv>();
   const isTrustedProxy = createProxyMatcher(env.TRUSTED_PROXIES);
+  /** Exports simultanés sur l'instance : la génération est coûteuse en mémoire. */
+  const exportSlots = createSemaphore(MAX_CONCURRENT_EXPORTS);
 
   app.use("*", secureHeaders());
   app.use(
@@ -115,6 +131,75 @@ export function createApp({
   app.use("/api/auth/*", limitBody);
 
   app.get("/health", (c) => c.json({ status: "ok" }));
+
+  // Export Excel / CSV (route Hono, ADR 0002) : fichier construit à la demande, jamais stocké.
+  app.get("/export/operations", async (c) => {
+    // Appel par fetch() du client seulement : une navigation (lien, formulaire, fenêtre ouverte par
+    // un site tiers avec le cookie de session) est refusée.
+    const mode = c.req.header("sec-fetch-mode");
+    if (mode === "navigate" || mode === "nested-navigate") {
+      return c.json({ code: "FORBIDDEN", message: "Requête refusée." }, 403);
+    }
+    if (rateLimiter.enabled) {
+      const ip = c.get("clientIp");
+      const result = rateLimiter.hit(`ip:${ip ? rateLimitIpKey(ip) : "inconnue"}`, "query");
+      if (!result.allowed) return tooManyRequests(result.retryAfterMs);
+    }
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ code: "UNAUTHORIZED", message: "Connexion requise." }, 401);
+    if (rateLimiter.enabled) {
+      const result = rateLimiter.hit(`user:${session.user.id}`, "export");
+      if (!result.allowed) return tooManyRequests(result.retryAfterMs);
+    }
+    const parsed = exportInput.safeParse(c.req.query());
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "BAD_REQUEST",
+          message: parsed.error.issues[0]?.message ?? "Paramètres invalides.",
+        },
+        400,
+      );
+    }
+    if (!exportSlots.tryAcquire()) {
+      return c.json(
+        {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Trop d'exports en cours : réessaie dans un instant.",
+        },
+        503,
+        { "Retry-After": "5" },
+      );
+    }
+    try {
+      const file = await buildExport(db, session.user.id, parsed.data);
+      // Vue sur le tampon, sans copie (Buffer : ArrayBuffer ordinaire, jamais partagé).
+      const body =
+        typeof file.body === "string"
+          ? file.body
+          : new Uint8Array(
+              file.body.buffer as ArrayBuffer,
+              file.body.byteOffset,
+              file.body.byteLength,
+            );
+      return c.body(body, 200, {
+        "Content-Type": file.contentType,
+        "Content-Disposition": `attachment; filename="${file.filename}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+    } catch (e) {
+      if (e instanceof ExportTooLargeError) {
+        return c.json({ code: "PAYLOAD_TOO_LARGE", message: e.message }, 413);
+      }
+      if (e instanceof TRPCError && e.code === "NOT_FOUND") {
+        return c.json({ code: e.code, message: e.message }, 404);
+      }
+      throw e;
+    } finally {
+      exportSlots.release();
+    }
+  });
 
   // C1 : tentatives de connexion limitées par email, en plus de la limite par IP de Better Auth
   // (freine la force brute répartie sur de nombreuses adresses).

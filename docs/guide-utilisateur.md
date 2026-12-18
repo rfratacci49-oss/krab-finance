@@ -141,6 +141,28 @@ Ton loyer, ton salaire, tes abonnements ou ton virement mensuel vers le Livret A
 - Le **solde prévu fin de mois** (tableau de bord, Comptes, mobile) ajoute à ton solde réel les échéances encore à venir.
 - Si le compte ou la catégorie d'une récurrence est archivé, elle se met en pause et te l'indique.
 
+## 6 ter. Les objectifs d'épargne
+
+Menu **Objectifs** (Web) ou bloc **Objectifs** sur l'accueil mobile. Un objectif, c'est une somme à atteindre (« Vacances 2027 : 2 000 € ») avec, si tu veux, une date.
+
+- **Lié à un compte** : la progression suit tout seul le solde de ton livret. Si plusieurs objectifs partagent le même livret, il est réparti dans l'ordre de priorité (flèches haut/bas).
+- **Suivi à la main** : tu indiques toi-même le montant déjà mis de côté.
+
+Pour chaque objectif, Krab Finance affiche ce qu'il te reste à mettre de côté chaque mois pour tenir la date, la date d'atteinte estimée au rythme de tes 3 derniers mois, et un statut : **en avance**, **en retard** ou **atteint**. Le bouton **Programmer un virement mensuel** crée la récurrence mensuelle correspondante (voir 6 bis). Un objectif atteint peut être archivé.
+
+Les objectifs ne changent rien à tes soldes ni à tes budgets : ce sont seulement des repères.
+
+## 6 quater. Exporter vers Excel
+
+Page **Transactions** → bouton **Exporter**. Choisis la période (ce mois-ci, mois dernier, cette année, l'année dernière, ou des dates précises), un compte ou tous, puis le format :
+
+- **Excel (.xlsx)** : trois onglets. **Opérations** liste une ligne par ventilation, donc une dépense répartie sur deux catégories occupe deux lignes, et la colonne Montant s'additionne sans compter deux fois. **Synthèse mensuelle** reprend revenus, dépenses, épargne et patrimoine par mois complet, comme le tableau de bord. **Comptes** donne le solde actuel de chaque compte.
+- **CSV** : les opérations seules, au format français, qui s'ouvre directement dans Excel ou LibreOffice.
+
+Un transfert entre tes comptes apparaît sur les deux comptes avec le type « Transfert » : ce n'est ni une dépense ni un revenu. Les échéances prévues pas encore validées ne sont pas exportées. Le fichier est créé au moment du téléchargement et n'est pas conservé par Krab Finance.
+
+Pour récupérer **toutes** tes données (sauvegarde complète), utilise plutôt l'export JSON de l'écran Sécurité.
+
 ## 7. Les budgets projets
 
 Pour une dépense ponctuelle : vacances, déménagement, travaux.

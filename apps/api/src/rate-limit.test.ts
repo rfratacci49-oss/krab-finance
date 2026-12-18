@@ -11,6 +11,7 @@ const config = {
   query: { windowMs: 1_000, max: 4 },
   mutation: { windowMs: 1_000, max: 2 },
   login: { windowMs: 5_000, max: 3 },
+  export: { windowMs: 1_000, max: 2 },
 };
 
 describe("createRateLimiter (fenêtre glissante)", () => {

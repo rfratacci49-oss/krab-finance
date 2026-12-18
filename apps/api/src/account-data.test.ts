@@ -80,6 +80,7 @@ suite("données personnelles", () => {
       openingDate: "2026-01-01",
     });
     await api.paymentMethod.create({ accountId: courant.id, type: "debit_card", name: "CB" });
+    await api.goal.create({ name: "Urgence", targetAmount: "3000", accountId: livret.id });
     const projet = await api.project.create({
       name: "Vacances",
       target: "800",
@@ -130,6 +131,7 @@ suite("données personnelles", () => {
       category: schema.category.userId,
       project: schema.project.userId,
       recurringRule: schema.recurringRule.userId,
+      savingsGoal: schema.savingsGoal.userId,
       transaction: schema.transaction.userId,
       budgetGroup: schema.budgetGroup.userId,
       budgetPeriod: schema.budgetPeriod.userId,
@@ -190,6 +192,9 @@ suite("données personnelles", () => {
     expect(data.paymentMethods).toHaveLength(1);
     expect(data.institutions).toHaveLength(1);
     expect(data.recurringRules).toHaveLength(1);
+    expect(data.savingsGoals).toEqual([
+      expect.objectContaining({ name: "Urgence", targetAmount: "300000" }),
+    ]);
     const raw = JSON.stringify(data);
     expect(raw).not.toMatch(/"(token|password|accessToken|refreshToken)"/);
     expect(typeof data.exportedAt).toBe("string");

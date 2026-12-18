@@ -2,7 +2,7 @@
 
 Ce guide met en ligne le site Web et l'API de Krab Finance sur des offres gratuites, pour un usage personnel. Compte environ 30 minutes. Tu crées toi-même les comptes et les secrets : ils ne passent jamais par le dépôt.
 
-Le choix technique est expliqué dans [l'ADR 0009](adr/0009-hebergement-gratuit-vercel-neon.md).
+Le choix technique est expliqué dans [l'ADR 0010](adr/0010-hebergement-gratuit-vercel-neon.md).
 
 ## Ce qu'on met en place
 

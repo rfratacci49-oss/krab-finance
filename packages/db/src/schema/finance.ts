@@ -183,6 +183,45 @@ export const projectCategory = pgTable("project_category", {
   ...timestamps,
 });
 
+// ── Objectifs d'épargne ─────────────────────────────────────────────────────
+/**
+ * Progression jamais stockée (packages/domain/src/savings-goal.ts) : part du solde réel du compte
+ * lié, répartie par priorité entre les objectifs actifs de ce compte, ou `manualAmount` sans compte.
+ */
+export const savingsGoal = pgTable(
+  "savings_goal",
+  {
+    id: id(),
+    userId: owner(),
+    name: text().notNull(),
+    targetAmount: money().notNull(),
+    currency: currency(),
+    targetDate: date({ mode: "string" }),
+    /** Compte d'épargne qui finance l'objectif (soft delete : SET NULL ne sert qu'en cas de DELETE). */
+    accountId: uuid().references(() => account.id, { onDelete: "set null" }),
+    /** Montant « déjà mis de côté » déclaré, seulement sans compte lié. */
+    manualAmount: money(),
+    /** Projet financé par cet objectif (facultatif). */
+    projectId: uuid().references(() => project.id, { onDelete: "set null" }),
+    /** Ordre de remplissage : 0 = servi en premier. */
+    priority: integer().notNull().default(0),
+    color: text(),
+    icon: text(),
+    archivedAt: timestamp({ withTimezone: true }),
+    completedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.userId, t.priority),
+    index().on(t.accountId),
+    check("savings_goal_target_positive", sql`${t.targetAmount} > 0`),
+    check(
+      "savings_goal_manual_check",
+      sql`${t.manualAmount} IS NULL OR (${t.manualAmount} >= 0 AND ${t.accountId} IS NULL)`,
+    ),
+  ],
+);
+
 // ── Récurrences ─────────────────────────────────────────────────────────────
 export const recurringRule = pgTable(
   "recurring_rule",

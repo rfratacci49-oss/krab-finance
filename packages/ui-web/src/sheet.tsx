@@ -105,6 +105,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirmer",
   tone = "danger",
   loading,
+  disabled,
   onConfirm,
   onClose,
   children,
@@ -115,6 +116,8 @@ export function ConfirmDialog({
   confirmLabel?: string;
   tone?: "danger" | "primary";
   loading?: boolean;
+  /** Désactive la confirmation sans afficher de chargement (ex. données indisponibles). */
+  disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children?: ReactNode;
@@ -167,7 +170,7 @@ export function ConfirmDialog({
             <button
               type="button"
               onClick={onConfirm}
-              disabled={loading}
+              disabled={loading || disabled}
               aria-busy={loading || undefined}
               className={cn(
                 "inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium hover:opacity-90 disabled:opacity-50",

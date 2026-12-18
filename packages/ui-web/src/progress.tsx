@@ -33,10 +33,16 @@ export function ProgressBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(width)}
-      className={cn("h-2 w-full overflow-hidden rounded-full bg-surface-muted", className)}
+      className={cn(
+        "h-2 w-full overflow-hidden rounded-full bg-surface-muted dark:bg-border",
+        className,
+      )}
     >
       <div
-        className={cn("h-full rounded-full transition-[width]", tones[tone])}
+        className={cn(
+          "h-full rounded-full transition-[width] motion-reduce:transition-none",
+          tones[tone],
+        )}
         style={{ width: `${width}%` }}
       />
     </div>

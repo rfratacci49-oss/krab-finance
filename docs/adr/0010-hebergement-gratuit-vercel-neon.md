@@ -1,4 +1,4 @@
-# 0009 — Hébergement gratuit : Vercel (site + API embarquée) et Neon
+# 0010 — Hébergement gratuit : Vercel (site + API embarquée) et Neon
 
 **Statut** : Proposé · **Date** : 2026-12-18
 
