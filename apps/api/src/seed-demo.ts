@@ -7,6 +7,7 @@ import { createDb } from "@krab/db";
 import { addMonths, monthKeyOf } from "@krab/domain";
 import { createAuth } from "./auth";
 import { loadEnv } from "./env";
+import { createRateLimiter, rateLimitConfigFor } from "./rate-limit";
 import { appRouter } from "./router";
 import type { Context } from "./trpc";
 
@@ -18,7 +19,12 @@ const auth = createAuth(db, env);
 const email = "demo@krab.local";
 const password = "demo-krab-finance";
 const { user } = await auth.api.signUpEmail({ body: { email, password, name: "Krab" } });
-const api = appRouter.createCaller({ db, session: { user } } as unknown as Context);
+const api = appRouter.createCaller({
+  db,
+  session: { user },
+  rateLimiter: createRateLimiter(rateLimitConfigFor("development")),
+  clientIp: null,
+} as unknown as Context);
 const cats = await api.category.list();
 const cat = (n: string) => cats.find((c) => c.name === n)!.id;
 

@@ -45,6 +45,9 @@ export function toDecimalString(cents: Cents): string {
   return `${negative ? "-" : ""}${units}.${rest}`;
 }
 
+/** Signe moins typographique (U+2212), utilisé par `formatMoney`. */
+export const MINUS_SIGN = "\u2212";
+
 export interface FormatOptions {
   currency?: Currency;
   signDisplay?: "auto" | "always" | "exceptZero" | "never";
@@ -54,6 +57,9 @@ export interface FormatOptions {
  * Formate pour l'affichage (fr-FR : « 1 234,50 € »).
  * Implémentation sans Intl ni flottant : résultat identique sur Node, navigateurs et Hermes (mobile).
  * Espaces : U+202F (milliers) et U+00A0 (avant le symbole), comme Intl en fr-FR.
+ * Signe : vrai signe moins typographique U+2212 « − » pour les montants négatifs
+ * (Intl fr-FR produit un trait d'union « - ») ; « + » pour les positifs avec `always`/`exceptZero`.
+ * Ce texte est destiné à l'affichage uniquement : ne pas le re-parser (utiliser `toDecimalString`).
  */
 export function formatMoney(cents: Cents, options: FormatOptions = {}): string {
   const { currency = "EUR", signDisplay = "auto" } = options;
@@ -68,7 +74,7 @@ export function formatMoney(cents: Cents, options: FormatOptions = {}): string {
     signDisplay === "never"
       ? ""
       : negative
-        ? "-"
+        ? MINUS_SIGN
         : signDisplay === "always" || (signDisplay === "exceptZero" && cents !== 0n)
           ? "+"
           : "";

@@ -99,6 +99,7 @@ export function TransactionsView() {
     .filter((t) => accountId || t.type !== "transfer" || t.amount < 0n || !t.counterpartAccountId);
   const hasMore = results[results.length - 1]?.data?.hasMore ?? false;
   const loadingMore = results.some((r, i) => i > 0 && r.isPending);
+  const failedPage = results.find((r, i) => i > 0 && r.error);
   const byDay = new Map<string, TransactionItem[]>();
   for (const t of items) byDay.set(t.date, [...(byDay.get(t.date) ?? []), t]);
   const lookups = {
@@ -237,7 +238,7 @@ export function TransactionsView() {
           <Skeleton className="h-16" />
         </div>
       ) : first.error ? (
-        <QueryError error={first.error} what="les transactions" />
+        <QueryError error={first.error} what="les transactions" onRetry={() => first.refetch()} />
       ) : items.length === 0 ? (
         <EmptyState
           title={hasFilters ? "Aucun résultat" : "Aucune transaction sur cette période"}
@@ -279,7 +280,13 @@ export function TransactionsView() {
               </ul>
             </section>
           ))}
-          {hasMore ? (
+          {failedPage ? (
+            <QueryError
+              error={failedPage.error}
+              what="la suite des transactions"
+              onRetry={() => failedPage.refetch()}
+            />
+          ) : hasMore ? (
             <Button
               variant="secondary"
               className="self-center"

@@ -18,6 +18,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { categoryOptions } from "@/lib/categories";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { formatDate, money, moneyInputValue, todayIso } from "@/lib/format";
+import { NO_BANK_DATA_HINT } from "@/lib/hints";
 import type { Account, Category, Project, TransactionItem } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
@@ -264,6 +265,7 @@ export function TransactionForm({
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         error={errors.label}
+        hint={NO_BANK_DATA_HINT}
         required
       />
       <SelectField
@@ -453,6 +455,7 @@ export function TransactionForm({
         value={note}
         onChange={(e) => setNote(e.target.value)}
         error={errors.note}
+        hint={NO_BANK_DATA_HINT}
       />
 
       {mutation.error ? (

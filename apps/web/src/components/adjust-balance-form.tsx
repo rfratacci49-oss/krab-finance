@@ -7,6 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { formatDate, money, signedMoney, todayIso } from "@/lib/format";
+import { NO_BANK_DATA_HINT } from "@/lib/hints";
 import type { Account } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
@@ -81,6 +82,7 @@ export function AdjustBalanceForm({ account, onDone }: { account: Account; onDon
         placeholder="Facultatif"
         value={note}
         onChange={(e) => setNote(e.target.value)}
+        hint={NO_BANK_DATA_HINT}
       />
       <p className="text-xs text-fg-muted">
         L&apos;écart est enregistré comme un ajustement, visible dans l&apos;historique et exclu des

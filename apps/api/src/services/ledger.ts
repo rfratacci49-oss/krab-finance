@@ -14,16 +14,19 @@ import {
   ilike,
   inArray,
   isNull,
+  lt,
   lte,
+  ne,
   or,
   schema,
   sql,
 } from "@krab/db";
-import { assertValidSplits, signedAmount } from "@krab/domain";
+import { allocate, assertValidSplits, signedAmount } from "@krab/domain";
 import type {
   balanceAdjustmentInput,
   transactionCreateInput,
   transactionListInput,
+  transactionUpdateInput,
   transferCreateInput,
 } from "@krab/validation";
 import { TRPCError } from "@trpc/server";
@@ -43,6 +46,49 @@ import {
 const { transaction, transactionSplit, account, category } = schema;
 
 type CreateInput = z.output<typeof transactionCreateInput>;
+type UpdateInput = Omit<z.output<typeof transactionUpdateInput>, "id">;
+type SplitRow = typeof transactionSplit.$inferSelect;
+
+const abs = (v: bigint) => (v < 0n ? -v : v);
+
+export const CONFLICT_MESSAGE = "Cette transaction a été modifiée ailleurs, recharge-la.";
+
+/**
+ * R3 : la modification ne fournit ni ventilations ni affectation unique (catégorie / projet) :
+ * les ventilations existantes sont conservées.
+ */
+function keepsExistingSplits(input: CreateInput) {
+  return (
+    input.splits === undefined &&
+    input.categoryId === undefined &&
+    input.projectId === undefined &&
+    input.projectCategoryId === undefined
+  );
+}
+
+/**
+ * R3 : répartit le nouveau montant (positif) au prorata des ventilations existantes, au centime,
+ * avec la méthode du plus fort reste (`allocate`) : Σ ventilations = montant, exactement.
+ */
+export function rebalanceSplits(amount: bigint, existing: readonly SplitRow[]) {
+  const shares = allocate(
+    amount,
+    existing.map((s) => abs(s.amount)),
+  );
+  if (shares.some((x) => x === 0n)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Montant trop faible pour conserver la ventilation : précise les ventilations.",
+    });
+  }
+  return existing.map((s, i) => ({
+    amount: shares[i]!,
+    categoryId: s.categoryId,
+    projectId: s.projectId,
+    projectCategoryId: s.projectCategoryId,
+    note: s.note,
+  }));
+}
 
 function buildSplits(input: CreateInput) {
   const sign = signedAmount(input.type, 1n); // -1n ou 1n
@@ -151,13 +197,14 @@ async function validateRefs(
   }
 }
 
-async function loadOwned(db: Db, userId: string, id: string) {
-  const [row] = await db
+async function loadOwned(db: Db, userId: string, id: string, { lock = false } = {}) {
+  const query = db
     .select()
     .from(transaction)
     .where(
       and(eq(transaction.id, id), eq(transaction.userId, userId), isNull(transaction.deletedAt)),
     );
+  const [row] = lock ? await query.for("update") : await query;
   if (!row) throw notFound("Transaction");
   return row;
 }
@@ -204,12 +251,11 @@ export async function updateTransaction(
   db: Db & { transaction: Tx["transaction"] },
   userId: string,
   id: string,
-  input: CreateInput,
+  { expectedUpdatedAt, ...input }: UpdateInput,
 ) {
-  const { amount, splits } = buildSplits(input);
   return db.transaction(async (tx) => {
-    const old = await loadOwned(tx, userId, id);
-    if (old.type === "transfer" || old.type === "adjustment") {
+    const first = await loadOwned(tx, userId, id);
+    if (first.type === "transfer" || first.type === "adjustment") {
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Un transfert ou un ajustement se supprime puis se recrée",
@@ -220,8 +266,31 @@ export async function updateTransaction(
         code: "BAD_REQUEST",
         message: "Une transaction ne peut pas se rembourser elle-même",
       });
-    await validateRefs(tx, userId, input, splits, old);
-    await lockAccounts(tx, [old.accountId, input.accountId]);
+    await lockAccounts(tx, [first.accountId, input.accountId]);
+    // Relue sous verrou : toute écriture sur une transaction verrouille d'abord son compte,
+    // la version lue ici ne peut donc plus changer avant la fin de cette transaction SQL.
+    const old = await loadOwned(tx, userId, id, { lock: true });
+    if (
+      old.accountId !== first.accountId ||
+      (expectedUpdatedAt && old.updatedAt.getTime() !== expectedUpdatedAt.getTime())
+    ) {
+      throw new TRPCError({ code: "CONFLICT", message: CONFLICT_MESSAGE });
+    }
+    let effective: CreateInput = input;
+    let rebalanced = false;
+    if (keepsExistingSplits(input)) {
+      const existing = await tx
+        .select()
+        .from(transactionSplit)
+        .where(eq(transactionSplit.transactionId, id))
+        .orderBy(asc(transactionSplit.id));
+      if (existing.length) {
+        effective = { ...input, splits: rebalanceSplits(input.amount, existing) };
+        rebalanced = input.amount !== abs(old.amount);
+      }
+    }
+    const { amount, splits } = buildSplits(effective);
+    await validateRefs(tx, userId, effective, splits, old);
     // Ventilations remplacées puis montant mis à jour : l'invariant est vérifié en fin de transaction SQL.
     await tx.delete(transactionSplit).where(eq(transactionSplit.transactionId, id));
     const [updated] = await tx
@@ -239,12 +308,16 @@ export async function updateTransaction(
         isExceptional: input.isExceptional,
         note: input.note ?? null,
       })
-      .where(eq(transaction.id, id))
+      .where(and(eq(transaction.id, id), eq(transaction.userId, userId)))
       .returning();
     await tx.insert(transactionSplit).values(splits.map((s) => ({ ...s, transactionId: id })));
     await recomputeBalance(tx, input.accountId);
     if (old.accountId !== input.accountId) await recomputeBalance(tx, old.accountId);
-    await audit(tx, userId, "transaction", id, "update", { before: old.amount, after: amount });
+    await audit(tx, userId, "transaction", id, "update", {
+      before: old.amount,
+      after: amount,
+      ...(rebalanced ? { rebalancedSplits: splits.length } : {}),
+    });
     return updated!;
   });
 }
@@ -388,7 +461,6 @@ export async function duplicateTransaction(
     .select()
     .from(transactionSplit)
     .where(eq(transactionSplit.transactionId, id));
-  const abs = (v: bigint) => (v < 0n ? -v : v);
   return createTransaction(db, userId, {
     type: old.type,
     accountId: old.accountId,
@@ -423,6 +495,8 @@ export async function listTransactions(
   if (f.from) conds.push(gte(transaction.date, f.from));
   if (f.to) conds.push(lte(transaction.date, f.to));
   if (f.accountId) conds.push(eq(transaction.accountId, f.accountId));
+  // Sans filtre de compte, un transfert n'apparaît qu'une fois : par sa jambe sortante (montant < 0).
+  else conds.push(or(ne(transaction.type, "transfer"), lt(transaction.amount, 0n)));
   if (f.types?.length) conds.push(inArray(transaction.type, f.types));
   if (f.search) {
     const q = `%${f.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -463,40 +537,65 @@ export async function listTransactions(
     .orderBy(desc(transaction.date), desc(transaction.createdAt))
     .limit(f.limit + 1)
     .offset(f.offset);
-  const page = rows.slice(0, f.limit);
-  const splits = page.length
+  return {
+    items: await withDetails(db, userId, rows.slice(0, f.limit)),
+    hasMore: rows.length > f.limit,
+  };
+}
+
+/** Une transaction de l'utilisateur, avec ses ventilations (404 si absente, supprimée ou d'un autre). */
+export async function getTransaction(db: Db, userId: string, id: string) {
+  const row = await loadOwned(db, userId, id);
+  return (await withDetails(db, userId, [row]))[0]!;
+}
+
+/**
+ * Ajoute les ventilations et, pour un transfert, le compte de l'autre jambe
+ * (`counterpartAccountId` / `counterpartAccountName`) et le sens vu depuis `accountId`.
+ */
+async function withDetails(db: Db, userId: string, rows: (typeof transaction.$inferSelect)[]) {
+  const splits = rows.length
     ? await db
         .select()
         .from(transactionSplit)
         .where(
           inArray(
             transactionSplit.transactionId,
-            page.map((r) => r.id),
+            rows.map((r) => r.id),
           ),
         )
         .orderBy(asc(transactionSplit.id))
     : [];
   const byTx = Map.groupBy(splits, (s) => s.transactionId);
-  // Pour un transfert, on indique le compte de l'autre jambe.
-  const transferIds = page.map((r) => r.transferId).filter((x): x is string => !!x);
+  const transferIds = rows.map((r) => r.transferId).filter((x): x is string => !!x);
   const otherLegs = transferIds.length
     ? await db
         .select({
           id: transaction.id,
           transferId: transaction.transferId,
           accountId: transaction.accountId,
+          accountName: account.name,
         })
         .from(transaction)
-        .where(and(inArray(transaction.transferId, transferIds), eq(transaction.userId, userId)))
+        .innerJoin(account, eq(account.id, transaction.accountId))
+        .where(
+          and(
+            inArray(transaction.transferId, transferIds),
+            eq(transaction.userId, userId),
+            eq(account.userId, userId),
+          ),
+        )
     : [];
-  return {
-    items: page.map((r) => ({
+  return rows.map((r) => {
+    const other = r.transferId
+      ? otherLegs.find((o) => o.transferId === r.transferId && o.id !== r.id)
+      : undefined;
+    return {
       ...r,
       splits: byTx.get(r.id) ?? [],
-      counterpartAccountId: r.transferId
-        ? (otherLegs.find((o) => o.transferId === r.transferId && o.id !== r.id)?.accountId ?? null)
-        : null,
-    })),
-    hasMore: rows.length > f.limit,
-  };
+      counterpartAccountId: other?.accountId ?? null,
+      counterpartAccountName: other?.accountName ?? null,
+      transferDirection: r.transferId ? (r.amount < 0n ? ("out" as const) : ("in" as const)) : null,
+    };
+  });
 }

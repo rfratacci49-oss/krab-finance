@@ -109,7 +109,7 @@ export function BudgetsView() {
           <Skeleton className="h-48" />
         </div>
       ) : budget.error ? (
-        <QueryError error={budget.error} what="le budget" />
+        <QueryError error={budget.error} what="le budget" onRetry={() => budget.refetch()} />
       ) : !budget.data ? (
         <EmptyState
           title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}

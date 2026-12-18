@@ -1,4 +1,4 @@
-import { type Cents, formatMoney, monthRange, toDecimalString } from "@krab/domain";
+import { type Cents, MINUS_SIGN, formatMoney, monthRange, toDecimalString } from "@krab/domain";
 
 export const money = (cents: bigint) => formatMoney(cents);
 export const signedMoney = (cents: bigint) => formatMoney(cents, { signDisplay: "exceptZero" });
@@ -64,9 +64,9 @@ export function monthBounds(month: string) {
  * Valeur non nulle sous 1 % → « < 1 % » ; au-delà de 100 %, arrondi supérieur (100,5 % → « 101 % »).
  */
 export function formatBp(bp: bigint): string {
-  const sign = bp < 0n ? "-" : "";
+  const sign = bp < 0n ? MINUS_SIGN : "";
   const abs = bp < 0n ? -bp : bp;
-  if (abs > 0n && abs < 100n) return `${sign === "-" ? "> -1" : "< 1"} %`;
+  if (abs > 0n && abs < 100n) return `${sign ? `> ${MINUS_SIGN}1` : "< 1"} %`;
   // Au-delà de 100 %, on arrondit vers le haut : un dépassement ne doit jamais afficher « 100 % ».
   const whole = abs > 10_000n ? (abs + 99n) / 100n : abs / 100n;
   return `${sign}${whole.toString()} %`;

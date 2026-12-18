@@ -8,6 +8,7 @@ import { ArrowDown } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
+import { NO_BANK_DATA_HINT } from "@/lib/hints";
 import type { Account } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
@@ -108,12 +109,18 @@ export function TransferForm({
           required
         />
       </div>
-      <TextField label="Libellé" value={label} onChange={(e) => setLabel(e.target.value)} />
+      <TextField
+        label="Libellé"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        hint={NO_BANK_DATA_HINT}
+      />
       <TextAreaField
         label="Commentaire"
         placeholder="Facultatif"
         value={note}
         onChange={(e) => setNote(e.target.value)}
+        hint={NO_BANK_DATA_HINT}
       />
       {transfer.error ? (
         <p className="text-sm text-danger" role="alert">

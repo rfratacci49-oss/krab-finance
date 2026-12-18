@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { loadEnv } from "./env";
+import { RATE_LIMIT_MESSAGE, createRateLimiter, rateLimitConfigFor } from "./rate-limit";
 
 const url = process.env.DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -25,9 +26,9 @@ suite("API", () => {
 
   afterAll(() => client.end());
 
-  async function signUp() {
+  async function signUp(target = app) {
     const email = `krab-${crypto.randomUUID()}@example.test`;
-    const res = await app.request("/api/auth/sign-up/email", {
+    const res = await target.request("/api/auth/sign-up/email", {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: JSON.stringify({ email, password: "un-mot-de-passe-solide", name: "Krab" }),
@@ -124,5 +125,85 @@ suite("API", () => {
       true,
     );
     expect(res.status).toBe(404);
+  });
+
+  it("la limitation de débit est désactivée en test et en développement, active en production", () => {
+    expect(rateLimitConfigFor("test").enabled).toBe(false);
+    expect(rateLimitConfigFor("development").enabled).toBe(false);
+    expect(rateLimitConfigFor("production").enabled).toBe(true);
+  });
+
+  describe("limitation de débit /trpc", () => {
+    const limited = () =>
+      createApp({
+        db,
+        auth: createAuth(db, env),
+        env,
+        rateLimiter: createRateLimiter({
+          enabled: true,
+          query: { windowMs: 60_000, max: 3 },
+          mutation: { windowMs: 60_000, max: 1 },
+        }),
+      });
+    const query = (target: ReturnType<typeof createApp>, cookie: string | null, path: string) =>
+      target.request(`/trpc/${path}`, { headers: cookie ? { Cookie: cookie } : {} });
+    const mutate = (
+      target: ReturnType<typeof createApp>,
+      cookie: string,
+      path: string,
+      input: unknown,
+    ) =>
+      target.request(`/trpc/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify(superjson.serialize(input)),
+      });
+    const errorMessage = async (res: Response) =>
+      ((await res.json()) as { error: { json: { message: string } } }).error.json.message;
+
+    it("par utilisateur : 429 en français au-delà du quota, sans toucher un autre utilisateur", async () => {
+      const target = limited();
+      const alice = await signUp(target);
+      const bob = await signUp(target);
+      for (let i = 0; i < 3; i++)
+        expect((await query(target, alice.cookie, "me")).status).toBe(200);
+      const res = await query(target, alice.cookie, "me");
+      expect(res.status).toBe(429);
+      expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+      expect(await errorMessage(res)).toBe(RATE_LIMIT_MESSAGE);
+      expect((await query(target, bob.cookie, "me")).status).toBe(200);
+    });
+
+    it("mutations plus strictes, avec un compteur distinct des lectures", async () => {
+      const target = limited();
+      const { cookie } = await signUp(target);
+      const account = { name: "C", type: "checking", openingDate: "2026-01-01" };
+      expect((await mutate(target, cookie, "account.create", account)).status).toBe(200);
+      const second = await mutate(target, cookie, "account.create", account);
+      expect(second.status).toBe(429);
+      expect(await errorMessage(second)).toBe(RATE_LIMIT_MESSAGE);
+      expect((await query(target, cookie, "account.list")).status).toBe(200);
+    });
+
+    it("chaque appel d'un lot compte", async () => {
+      const target = limited();
+      const { cookie } = await signUp(target);
+      const batch = await target.request(
+        `/trpc/me,me,me,me?batch=1&input=${encodeURIComponent("{}")}`,
+        {
+          headers: { Cookie: cookie },
+        },
+      );
+      const results = (await batch.json()) as { error?: { json: { code: number } } }[];
+      expect(results).toHaveLength(4);
+      expect(results.filter((r) => r.error).length).toBe(1);
+    });
+
+    it("sans session : limité par adresse (les 401 comptent aussi)", async () => {
+      const target = limited();
+      for (let i = 0; i < 3; i++)
+        expect((await query(target, null, "account.list")).status).toBe(401);
+      expect((await query(target, null, "health")).status).toBe(429);
+    });
   });
 });

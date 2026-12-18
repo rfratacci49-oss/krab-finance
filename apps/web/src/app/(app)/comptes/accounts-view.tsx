@@ -17,8 +17,10 @@ import { Archive, ArrowRightLeft, Plus, Scale } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { AdjustBalanceForm } from "@/components/adjust-balance-form";
+import { QueryError } from "@/components/query-error";
 import { TransferForm } from "@/components/transfer-form";
 import { money, todayIso as today } from "@/lib/format";
+import { NO_BANK_DATA_HINT } from "@/lib/hints";
 import type { Account } from "@/lib/types";
 import { PageHeader } from "../page-header";
 
@@ -101,6 +103,7 @@ export function AccountsView() {
               name="name"
               placeholder="Compte courant"
               error={errors.name}
+              hint={NO_BANK_DATA_HINT}
               required
             />
             <SelectField
@@ -124,7 +127,13 @@ export function AccountsView() {
               error={errors.openingDate}
             />
             <TextField label="Couleur" name="color" type="color" defaultValue="#4f46e5" />
-            <TextField label="Commentaire" name="note" placeholder="Facultatif" />
+            <TextField
+              label="Commentaire"
+              name="note"
+              placeholder="Facultatif"
+              error={errors.note}
+              hint={NO_BANK_DATA_HINT}
+            />
             {create.error ? (
               <p className="text-sm text-danger sm:col-span-2" role="alert">
                 Impossible de créer le compte : {create.error.message}
@@ -148,9 +157,7 @@ export function AccountsView() {
           <Skeleton className="h-16" />
         </div>
       ) : accounts.error ? (
-        <p role="alert" className="text-sm text-danger">
-          Impossible de charger les comptes. Vérifie ta connexion puis réessaie.
-        </p>
+        <QueryError error={accounts.error} what="les comptes" onRetry={() => accounts.refetch()} />
       ) : accounts.data.length === 0 ? (
         <EmptyState title="Aucun compte" description="Commence par ajouter ton compte courant." />
       ) : (

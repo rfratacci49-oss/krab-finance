@@ -5,6 +5,10 @@
 import { MoneyParseError, parseMoney } from "@krab/domain";
 import { z } from "zod";
 
+// Validation sans compilation JIT (`new Function`) : compatible avec la CSP stricte du web
+// (pas de 'unsafe-eval'). Coût négligeable pour nos schémas.
+z.config({ jitless: true });
+
 /** Montant saisi par l'utilisateur → centimes. */
 export const moneyInput = z.union([z.string(), z.bigint()]).transform((value, ctx) => {
   if (typeof value === "bigint") return value;
@@ -99,7 +103,22 @@ const transactionBase = z.object({
 
 export const transactionCreateInput = transactionBase;
 export type TransactionCreateInput = z.input<typeof transactionCreateInput>;
-export const transactionUpdateInput = transactionBase.extend({ id: z.uuid() });
+/** Horodatage : `Date` (superjson) ou chaîne ISO 8601 avec fuseau. */
+const timestampInput = z.union([
+  z.date(),
+  z.iso.datetime({ offset: true, message: "Horodatage invalide" }).transform((s) => new Date(s)),
+]);
+
+/**
+ * Modification : remplace la transaction. Sans `splits` NI `categoryId` / `projectId` /
+ * `projectCategoryId`, les ventilations existantes sont conservées et, si le montant change,
+ * rééquilibrées proportionnellement (règle R3).
+ */
+export const transactionUpdateInput = transactionBase.extend({
+  id: z.uuid(),
+  /** `updatedAt` lu par le client : s'il ne correspond plus, la modification est refusée (CONFLICT). */
+  expectedUpdatedAt: timestampInput.optional(),
+});
 
 export const transferCreateInput = z
   .object({
@@ -145,6 +164,11 @@ export const categoryCreateInput = z.object({
   icon: z.string().max(40).nullish(),
 });
 export const categoryUpdateInput = categoryCreateInput.partial().extend({ id: z.uuid() });
+/** Catégories les plus utilisées dans les transactions récentes (ajout rapide mobile). */
+export const categoryRecentInput = z.object({
+  kind: z.enum(["expense", "income"]),
+  limit: z.number().int().min(1).max(20).default(6),
+});
 
 // ── Budgets mensuels ─────────────────────────────────────────────────────────
 export const budgetLineInput = z.object({

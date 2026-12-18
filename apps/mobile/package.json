@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@better-auth/expo": "1.7.30",
@@ -39,6 +40,8 @@
   "devDependencies": {
     "@krab/api": "workspace:*",
     "@krab/config": "workspace:*",
-    "@types/react": "19.3.4"
+    "@types/react": "19.3.4",
+    "fast-check": "5.0.1",
+    "vitest": "5.1.2"
   }
 }

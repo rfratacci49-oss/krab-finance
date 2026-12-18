@@ -80,7 +80,7 @@ export function ProjectDetailView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
-        <QueryError error={project.error} what="ce projet" />
+        <QueryError error={project.error} what="ce projet" onRetry={() => project.refetch()} />
       </>
     );
 
@@ -223,7 +223,11 @@ export function ProjectDetailView({ id }: { id: string }) {
           {txs.isPending ? (
             <Skeleton className="h-40" />
           ) : txs.error ? (
-            <QueryError error={txs.error} what="les transactions du projet" />
+            <QueryError
+              error={txs.error}
+              what="les transactions du projet"
+              onRetry={() => txs.refetch()}
+            />
           ) : txs.data.items.length === 0 ? (
             <EmptyState
               title="Aucune dépense affectée"
