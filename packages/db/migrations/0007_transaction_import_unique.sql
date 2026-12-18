@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "transaction_import_unique" ON "transaction" USING btree ("account_id","import_hash") WHERE "transaction"."import_hash" IS NOT NULL;

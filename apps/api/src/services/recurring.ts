@@ -296,7 +296,7 @@ async function validateTemplate(tx: Db, userId: string, t: Template, date: strin
 
 // ── Verrou et génération ────────────────────────────────────────────────────
 /** Sérialise les opérations de récurrence d'un utilisateur jusqu'à la fin de la transaction SQL. */
-async function lockUser(tx: Db, userId: string) {
+export async function lockUser(tx: Db, userId: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`recurring:${userId}`}, 0))`,
   );
@@ -971,7 +971,7 @@ async function loadPlanned(
 }
 
 /** planned → cleared ; montant et date ajustables (R3 : ventilations rééquilibrées au prorata). */
-async function confirmInTx(
+export async function confirmInTx(
   tx: Tx,
   userId: string,
   input: z.output<typeof recurringConfirmInput>,

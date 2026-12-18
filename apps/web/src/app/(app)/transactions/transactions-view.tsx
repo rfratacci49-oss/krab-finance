@@ -3,7 +3,8 @@
 import { useTRPC } from "@krab/api-client";
 import { Button, EmptyState, SelectField, Sheet, Skeleton, cn } from "@krab/ui-web";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRightLeft, Download, Plus, Search, SlidersHorizontal, Upload, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExportDialog } from "@/components/export-dialog";
@@ -121,6 +122,12 @@ export function TransactionsView() {
             <Button variant="secondary" onClick={() => setExportOpen(true)}>
               <Download className="size-4" aria-hidden /> Exporter
             </Button>
+            <Link
+              href="/transactions/import"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-muted px-4 text-sm font-medium text-fg transition hover:bg-border/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Upload className="size-4" aria-hidden /> Importer
+            </Link>
             <Button variant="secondary" onClick={() => setPanel({ kind: "transfer" })}>
               <ArrowRightLeft className="size-4" aria-hidden /> Transfert
             </Button>

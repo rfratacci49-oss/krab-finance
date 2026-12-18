@@ -10,6 +10,8 @@ import {
   RecurrenceError,
   normalizeRule,
   parseMoney,
+  redactBankLabel,
+  cleanLabel,
 } from "@krab/domain";
 import { z } from "zod";
 
@@ -512,3 +514,69 @@ export const exportInput = z
     message: "Période trop longue : 10 ans au plus",
     path: ["from"],
   });
+
+// ── Import de relevés CSV ────────────────────────────────────────────
+/** Lignes par import (le client découpe les gros relevés) : borne la taille de la requête. */
+export const IMPORT_BATCH_MAX = 200;
+/** Lignes par aperçu : tout un relevé d'un coup, pour un rapprochement un pour un sur l'ensemble. */
+export const IMPORT_PREVIEW_MAX = 2000;
+/** Empreinte SHA-256 (hexadécimal) de la clé d'import calculée par le client (`importKeys`). */
+const importKey = z.string().regex(/^[0-9a-f]{64}$/, "Clé d'import invalide");
+const importDate = isoDate.refine(
+  (d) => d >= "1900-01-01" && d <= "2999-12-31",
+  "Date hors limites",
+);
+/** Défense en profondeur : mêmes nettoyage et masquage que le client (IBAN, cartes, mandats). */
+const importLabel = z
+  .string()
+  .max(400)
+  .transform((s) => redactBankLabel(cleanLabel(s)).slice(0, 140))
+  .pipe(z.string().min(1, "Libellé requis"));
+const signedMoney = moneyInput.refine((v) => v !== 0n, "Montant nul");
+
+export const importPreviewInput = z.object({
+  accountId: z.uuid(),
+  rows: z
+    .array(z.object({ key: importKey, date: importDate, amount: signedMoney, label: importLabel }))
+    .min(1)
+    .max(IMPORT_PREVIEW_MAX),
+});
+
+export const IMPORT_KINDS = ["expense", "income", "refund", "transfer"] as const;
+
+export const importCommitInput = z.object({
+  accountId: z.uuid(),
+  rows: z
+    .array(
+      z
+        .object({
+          key: importKey,
+          date: importDate,
+          amount: signedMoney,
+          label: importLabel,
+          kind: z.enum(IMPORT_KINDS),
+          categoryId: z.uuid().nullish(),
+          /** Autre compte d'un transfert (sortie si le montant est négatif, sinon entrée). */
+          counterpartAccountId: z.uuid().nullish(),
+          /** Échéance prévue à valider avec cette ligne au lieu de créer une opération. */
+          plannedId: z.uuid().nullish(),
+        })
+        .refine((r) => r.kind !== "expense" || r.amount < 0n, {
+          message: "Une dépense est un montant négatif",
+          path: ["kind"],
+        })
+        .refine((r) => (r.kind !== "income" && r.kind !== "refund") || r.amount > 0n, {
+          message: "Un revenu ou un remboursement est un montant positif",
+          path: ["kind"],
+        })
+        .refine(
+          (r) => (r.kind === "transfer") === Boolean(r.counterpartAccountId) || !!r.plannedId,
+          {
+            message: "Un transfert indique l'autre compte",
+            path: ["counterpartAccountId"],
+          },
+        ),
+    )
+    .min(1)
+    .max(IMPORT_BATCH_MAX),
+});
