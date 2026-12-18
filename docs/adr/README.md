@@ -12,3 +12,4 @@ Chaque décision structurante est consignée ici (format Michael Nygard : Contex
 | 0006 | Authentification Better Auth                                                    | Accepté |
 | 0007 | UI : Tailwind + shadcn/ui (web), NativeWind (mobile), Recharts / Victory Native | Accepté |
 | 0008 | Mobile : styles natifs, biométrie et aperçu web pour les tests                  | Accepté |
+| 0009 | Hébergement gratuit : Vercel (site + API embarquée) et Neon                     | Proposé |

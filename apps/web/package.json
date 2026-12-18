@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@krab/api": "workspace:*",
     "@krab/api-client": "workspace:*",
     "@krab/design-tokens": "workspace:*",
     "@krab/domain": "workspace:*",
@@ -26,7 +27,6 @@
     "recharts": "3.11.3"
   },
   "devDependencies": {
-    "@krab/api": "workspace:*",
     "@krab/config": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
     "@types/react": "19.3.4",

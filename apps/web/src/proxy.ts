@@ -90,7 +90,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Tout sauf les fichiers statiques, l'optimiseur d'images et les fichiers avec extension.
-    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.[a-zA-Z0-9]+$).*)",
+    // Tout sauf les fichiers statiques, l'optimiseur d'images, les fichiers avec extension et
+    // l'API embarquée (/api/auth, /trpc : hébergement Vercel), qui répond elle-même en JSON.
+    "/((?!_next/static|_next/image|api/auth/|trpc/|favicon\\.ico|.*\\.[a-zA-Z0-9]+$).*)",
   ],
 };
