@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["fra1"],
+  "buildCommand": "pnpm --filter @krab/db migrate && next build",
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
+}

@@ -40,7 +40,7 @@ function createSemaphore(max: number) {
 type AppEnv = { Variables: { clientIp: string | null } };
 
 /** Adresse de la connexion TCP ; `null` hors serveur Node (tests via app.request sans bindings). */
-function remoteAddress(c: Context): string | null {
+function tcpRemoteAddress(c: Context): string | null {
   try {
     return getConnInfo(c).remote.address ?? null;
   } catch {
@@ -73,12 +73,18 @@ export function createApp({
   auth,
   env,
   rateLimiter = createRateLimiter(rateLimitConfigFor(env.NODE_ENV)),
+  remoteAddress = tcpRemoteAddress,
 }: {
   db: Database;
   auth: Auth;
   env: Env;
   /** Injectable pour les tests ; par défaut, active seulement en production. */
   rateLimiter?: RateLimiter;
+  /**
+   * Adresse de la connexion vue par l'API. Par défaut : la connexion TCP (serveur Node, index.ts).
+   * Remplacée par vercel.ts quand l'API tourne dans une fonction Vercel, sans socket accessible.
+   */
+  remoteAddress?: (c: Context) => string | null;
 }) {
   const app = new Hono<AppEnv>();
   const isTrustedProxy = createProxyMatcher(env.TRUSTED_PROXIES);

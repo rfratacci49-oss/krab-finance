@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // @krab/api et @krab/db : API embarquée sous /api/auth et /trpc (hébergement Vercel, voir
+  // docs/deploiement.md). Les autres paquets : code partagé de l'interface.
   transpilePackages: [
+    "@krab/api",
+    "@krab/db",
     "@krab/ui-web",
     "@krab/domain",
     "@krab/validation",
