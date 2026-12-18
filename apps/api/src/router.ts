@@ -3,6 +3,7 @@ import { budgetRouter } from "./routers/budget";
 import { categoryRouter } from "./routers/category";
 import { paymentMethodRouter } from "./routers/payment-method";
 import { projectRouter } from "./routers/project";
+import { recurringRouter } from "./routers/recurring";
 import { statsRouter } from "./routers/stats";
 import { transactionRouter } from "./routers/transaction";
 import { protectedProcedure, publicProcedure, router } from "./trpc";
@@ -21,6 +22,7 @@ export const appRouter = router({
   project: projectRouter,
   stats: statsRouter,
   paymentMethod: paymentMethodRouter,
+  recurring: recurringRouter,
 });
 
 export type AppRouter = typeof appRouter;

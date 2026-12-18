@@ -1,9 +1,10 @@
 import { type Database, and, asc, eq, isNull, ne, schema } from "@krab/db";
 import { sum } from "@krab/domain";
-import { accountCreateInput, accountUpdateInput, idInput } from "@krab/validation";
+import { accountCreateInput, accountUpdateInput, idInput, monthInput } from "@krab/validation";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { exportUserData } from "../services/account-data";
+import { forecast, todayFor } from "../services/recurring";
 import { protectedProcedure, router } from "../trpc";
 
 const { account, institution } = schema;
@@ -70,6 +71,11 @@ export const accountRouter = router({
       );
     return { total: sum(rows.map((r) => r.balance)) };
   }),
+
+  /** R6 : solde prévisionnel fin de mois = solde réel + Σ opérations planifiées jusqu'à cette date. */
+  forecast: protectedProcedure
+    .input(monthInput)
+    .query(({ ctx, input }) => forecast(ctx.db, ctx.userId, input.month, todayFor(ctx))),
 
   create: protectedProcedure.input(accountCreateInput).mutation(async ({ ctx, input }) => {
     await assertOwnInstitution(ctx.db, ctx.userId, input.institutionId);

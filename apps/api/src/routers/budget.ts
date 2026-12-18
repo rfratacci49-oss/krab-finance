@@ -7,12 +7,15 @@ import {
   setExpectedIncome,
   upsertLine,
 } from "../services/budget";
+import { syncRecurring, todayFor } from "../services/recurring";
 import { protectedProcedure, router } from "../trpc";
 
 export const budgetRouter = router({
-  get: protectedProcedure
-    .input(monthInput)
-    .query(({ ctx, input }) => getBudget(ctx.db, ctx.userId, input.month)),
+  get: protectedProcedure.input(monthInput).query(async ({ ctx, input }) => {
+    // Validation automatique des échéances récurrentes arrivées (autoPost) avant le calcul.
+    await syncRecurring(ctx.db, ctx.userId, todayFor(ctx));
+    return getBudget(ctx.db, ctx.userId, input.month);
+  }),
   create: protectedProcedure
     .input(monthInput)
     .mutation(({ ctx, input }) => ensurePeriod(ctx.db, ctx.userId, input.month)),

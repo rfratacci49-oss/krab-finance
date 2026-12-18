@@ -45,6 +45,11 @@ Toutes les procédures ci-dessous exigent une session et filtrent par utilisateu
 | `project.create` / `update` / `addCategory`              | mutation         | Gérer un projet et ses catégories                                                                                      |
 | `stats.month`                                            | query            | Totaux du mois, épargne, dépenses par catégorie parente                                                                |
 | `stats.evolution`                                        | query            | Revenus, dépenses, épargne et patrimoine sur 1 à 36 mois                                                               |
+| `account.forecast`                                       | query            | Solde prévisionnel fin de mois par compte (R6)                                                                         |
+| `recurring.list` / `upcoming`                            | query            | Règles récurrentes ; échéances d'un mois                                                                               |
+| `recurring.create` / `update` / `pause` / `resume`       | mutation         | Gérer une règle récurrente                                                                                             |
+| `recurring.delete`                                       | mutation         | Suppression logique de la règle et de ses échéances non validées                                                       |
+| `recurring.confirm` / `skip` / `confirmAll`              | mutation         | Valider (montant, date ajustables), ignorer, tout valider                                                              |
 
 ### Détails
 
@@ -58,6 +63,34 @@ Toutes les procédures ci-dessous exigent une session et filtrent par utilisateu
 - **Concurrence** : `expectedUpdatedAt` (facultatif, `Date` ou chaîne ISO 8601) est l'`updatedAt` lu par le client. S'il ne correspond plus à la valeur en base (comparaison à la milliseconde), la modification est refusée avec `CONFLICT` (409) « Cette transaction a été modifiée ailleurs, recharge-la. ». Sans ce champ, la dernière écriture l'emporte. La vérification se fait sous verrou (comptes puis ligne), deux modifications simultanées avec la même version ne peuvent pas passer toutes les deux.
 
 **`category.recent`** : parmi les 100 dernières dépenses, revenus et remboursements non supprimés de l'utilisateur (par date puis création), compte les ventilations par catégorie de la nature demandée (catégories actives, non archivées). Tri : nombre d'utilisations décroissant, puis la plus récemment utilisée, puis l'ordre de l'utilisateur. Chaque élément est une catégorie complète plus `uses`.
+
+### Transactions récurrentes (EPIC 9)
+
+Une **règle** (`recurring_rule`) génère des **échéances** : de vraies transactions au statut `planned`, portant `recurringRuleId` et `occurrenceDate` (échéance prévue, distincte de `date` qui peut être ajustée). Règle R6 : une échéance `planned` n'affecte ni le solde réel (`currentBalance`), ni les statistiques, ni les budgets, ni les projets ; elle compte dans le **solde prévisionnel**. Valider la passe en `cleared`.
+
+**Génération** (`syncRecurring`, `apps/api/src/services/recurring.ts`) : pas de tâche planifiée. Elle est appelée au début de `recurring.list`, `recurring.upcoming`, `account.forecast`, `budget.get` et `stats.month`, et après `create` / `update` / `resume`. Elle crée les échéances jusqu'à la **fin du mois suivant** (`upcoming` et `forecast` vont jusqu'au mois demandé, 12 mois au plus), puis, pour les règles `autoPost`, valide celles dont la date est ≤ aujourd'hui (soldes recalculés). Idempotente : curseur `next_occurrence` + index unique (`recurring_rule_id`, `occurrence_date`) ; sans travail à faire, deux lectures indexées et aucun verrou. Sérialisée par utilisateur (`pg_advisory_xact_lock`, pris avant les verrous de comptes). Pas de génération rétroactive : la première échéance est ≥ max(date de début, aujourd'hui). « Aujourd'hui » = date à Paris.
+
+**Règle** (`rule`, structurée ; stockée en RFC 5545 dans `rrule`) : `{ freq: "WEEKLY" | "MONTHLY" | "YEARLY", interval?: 1..99 (défaut 1), byMonthDay?: 1..31 | -1, byDay?: ("MO".."SU")[] }`. `byMonthDay` (mensuel seulement) : un jour absent du mois tombe le dernier jour (31 → 28/29 février) ; -1 = dernier jour. `byDay` : hebdomadaire seulement. Sans ces champs : jour (et mois pour YEARLY) de `startDate`. `INTERVAL` compte depuis la période de `startDate` (semaines du lundi au dimanche). Libellé français : `describeRule` (« Tous les mois le 5 », « Toutes les 2 semaines le lundi », « Tous les mois le dernier jour »).
+
+**Modèle** (`template`, union sur `type`) :
+
+- opération : `{ type: "expense" | "income", accountId, amount (texte, > 0), label, payee?, categoryId?, projectId?, projectCategoryId?, splits?, paymentMethodId?, note? }` — mêmes contrôles qu'une transaction (propriété, nature de catégorie, moyen de paiement du compte, Σ ventilations = montant) ;
+- transfert : `{ type: "transfer", fromAccountId, toAccountId, amount, label? (défaut « Virement interne »), note? }` — chaque échéance crée les **deux jambes liées** (même `transferId`), exclues des revenus / dépenses, comptées une fois dans l'épargne après validation.
+
+**Procédures** (montants `bigint` en centimes via superjson ; entrées de montants en texte) :
+
+- `recurring.list()` → `RecurringRuleView[]` : `{ id, rrule, rule, description, template (montants bigint), startDate, endDate, autoPost, active, nextDate (prochaine échéance ≥ aujourd'hui, null si en pause ou terminée), createdAt, updatedAt }`.
+- `recurring.create({ rule, startDate, endDate?, autoPost? = false, template })` → `RecurringRuleView`. `endDate ≥ startDate`.
+- `recurring.update({ id, ...mêmes champs que create })` → `RecurringRuleView`. Remplace la règle ; supprime physiquement puis régénère les échéances **à venir** (échéance ≥ aujourd'hui) encore `planned` et **jamais modifiées** (`updatedAt = createdAt`). Les échéances validées, retouchées via `transaction.update` ou ignorées sont conservées.
+- `recurring.pause({ id })` / `recurring.resume({ id })` → `RecurringRuleView`. La pause retire les échéances à venir non modifiées du prévisionnel ; la reprise repart d'aujourd'hui (pas de rattrapage de la période de pause).
+- `recurring.delete({ id })` → `{ removedPlanned }` : suppression logique de la règle et de toutes ses échéances encore `planned` ; les validées restent.
+- `recurring.upcoming({ month: "AAAA-MM" })` → `{ month, items, totals }`. `items` (tri par date) : `{ transactionId, ruleId, ruleDescription, date, occurrenceDate, status ("planned" | "pending" | "cleared"), overdue (planned et date passée), type, amount (signé ; transfert = jambe sortante), label, accountId, accountName, counterpartAccountId, counterpartAccountName, categoryId (1re ventilation), splitCount }`. Un transfert n'apparaît qu'une fois. `totals` : `{ plannedCount, confirmedCount, plannedIncome, plannedExpense, plannedTransfers }` (valeurs absolues, échéances encore prévues).
+- `recurring.confirm({ transactionId, amount?, date? })` → `{ id, amount (signé), date, status: "cleared" }`. `transactionId` : toute transaction `planned` de l'utilisateur (pour un transfert, l'une ou l'autre jambe : les deux sont validées). Montant modifié sur une échéance ventilée : rééquilibrage au prorata (R3, `allocate`). Soldes recalculés. Erreurs : « Échéance introuvable » (404), « Cette échéance est déjà validée » (400).
+- `recurring.skip({ transactionId })` → `{ id, skipped: true }` : suppression logique (les deux jambes d'un transfert) ; l'échéance n'est **jamais régénérée** (elle reste dans l'index unique). Restaurable par `transaction.restore`. Seule une échéance `planned` d'une règle peut être ignorée.
+- `recurring.confirmAll({ month, upToDate? })` → `{ count }` : valide au montant prévu les échéances `planned` du mois datées ≤ `upToDate` (défaut : aujourd'hui).
+- `account.forecast({ month })` → `{ month, accounts: [{ accountId, name, type, includeInNetWorth, currentBalance, plannedTotal, forecastBalance }], total: { currentBalance, plannedTotal, forecastBalance } }`. `forecastBalance = currentBalance + Σ planned datées avant la fin du mois` (échéances passées non validées comprises ; transactions `planned` saisies à la main aussi). `total` : comptes inclus dans le patrimoine, non archivés.
+
+**Limites** : une échéance retouchée à la main reste attachée à sa règle mais n'est plus mise à jour par `update`. Une règle dont le compte est archivé continue de générer. Les échéances ignorées sont purgées physiquement après la durée de conservation des suppressions logiques ; comme la génération ne revient jamais en arrière (curseur ≥ aujourd'hui), cela ne les fait pas réapparaître.
 
 Les schémas d'entrée sont dans `packages/validation`. Les clients Web et Mobile utilisent `@krab/api-client` : les types sont inférés automatiquement, aucune génération de code.
 

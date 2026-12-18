@@ -45,7 +45,7 @@ import {
 
 const { transaction, transactionSplit, account, category } = schema;
 
-type CreateInput = z.output<typeof transactionCreateInput>;
+export type CreateInput = z.output<typeof transactionCreateInput>;
 type UpdateInput = Omit<z.output<typeof transactionUpdateInput>, "id">;
 type SplitRow = typeof transactionSplit.$inferSelect;
 
@@ -90,7 +90,7 @@ export function rebalanceSplits(amount: bigint, existing: readonly SplitRow[]) {
   }));
 }
 
-function buildSplits(input: CreateInput) {
+export function buildSplits(input: CreateInput) {
   const sign = signedAmount(input.type, 1n); // -1n ou 1n
   const raw = input.splits?.length
     ? input.splits
@@ -119,7 +119,7 @@ function buildSplits(input: CreateInput) {
   return { amount, splits };
 }
 
-async function validateRefs(
+export async function validateRefs(
   db: Db,
   userId: string,
   input: CreateInput,

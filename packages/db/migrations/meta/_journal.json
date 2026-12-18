@@ -29,6 +29,13 @@
       "when": 1797583494105,
       "tag": "0003_user_delete_no_action",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797584503442,
+      "tag": "0004_recurring_rules",
+      "breakpoints": true
     }
   ]
 }
