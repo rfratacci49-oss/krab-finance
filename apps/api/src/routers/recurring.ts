@@ -6,7 +6,9 @@ import {
   recurringRuleCreateInput,
   recurringRuleUpdateInput,
   recurringSkipInput,
+  recurringSyncInput,
 } from "@krab/validation";
+import { addDays, monthRange } from "@krab/domain";
 import {
   confirmAll,
   confirmOccurrence,
@@ -15,6 +17,7 @@ import {
   listRules,
   setRuleActive,
   skipOccurrence,
+  syncRecurring,
   todayFor,
   updateRule,
   upcoming,
@@ -23,6 +26,16 @@ import { protectedProcedure, router } from "../trpc";
 
 /** Transactions récurrentes (EPIC 9). Tout est filtré par `ctx.userId`. */
 export const recurringRouter = router({
+  /**
+   * Seule écriture « de fond » : génère les échéances (jusqu'à M+1, ou jusqu'à `month`) et valide
+   * celles des règles autoPost arrivées. Appelée par les clients à l'ouverture et au retour au
+   * premier plan ; idempotente et peu coûteuse s'il n'y a rien à faire.
+   */
+  sync: protectedProcedure.input(recurringSyncInput).mutation(({ ctx, input }) =>
+    syncRecurring(ctx.db, ctx.userId, todayFor(ctx), {
+      until: input?.month ? addDays(monthRange(input.month).endExclusive, -1) : undefined,
+    }),
+  ),
   list: protectedProcedure.query(({ ctx }) => listRules(ctx.db, ctx.userId, todayFor(ctx))),
   create: protectedProcedure
     .input(recurringRuleCreateInput)

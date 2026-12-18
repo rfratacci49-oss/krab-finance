@@ -130,6 +130,17 @@ Dans une ligne, l'option **Report du reliquat sur le mois suivant** permet de ne
 
 Une dépense compte dans le mois de **sa date** : une dépense du 31 janvier saisie le 2 février compte en janvier.
 
+## 6 bis. Les opérations récurrentes
+
+Ton loyer, ton salaire, tes abonnements ou ton virement mensuel vers le Livret A reviennent chaque mois : crée-les une fois dans **Récurrences** (Web).
+
+- Choisis le type (dépense, revenu ou transfert), le montant, le compte, la catégorie et le rythme : « tous les mois le 5 », « le dernier jour du mois », « toutes les 2 semaines le lundi », « tous les ans »…
+- Krab Finance prépare les échéances du mois en cours et du mois suivant. Elles sont **prévues** : elles ne changent ni ton solde réel ni ton budget tant que tu ne les as pas validées.
+- Dans **Budgets** (Web) ou l'onglet **Budgets** (mobile), la section **Échéances du mois** te les présente : **Valider** (tu peux corriger le montant, par exemple une facture d'électricité un peu plus élevée) ou **Ignorer** (annulable).
+- Coche **Valider automatiquement à la date** pour les montants fixes (loyer) : l'échéance est validée toute seule le jour venu.
+- Le **solde prévu fin de mois** (tableau de bord, Comptes, mobile) ajoute à ton solde réel les échéances encore à venir.
+- Si le compte ou la catégorie d'une récurrence est archivé, elle se met en pause et te l'indique.
+
 ## 7. Les budgets projets
 
 Pour une dépense ponctuelle : vacances, déménagement, travaux.

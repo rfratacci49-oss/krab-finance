@@ -2,12 +2,14 @@ import { Redirect, Tabs } from "expo-router";
 import { authClient } from "@/auth-client";
 import { LoadingState } from "@/components/StateViews";
 import { AddTabIcon, TabIcon } from "@/components/TabIcon";
+import { useRecurringSync } from "@/recurring-sync";
 import { useTheme } from "@/theme";
 import { View } from "react-native";
 
 export default function TabsLayout() {
   const c = useTheme();
   const { data: session, isPending } = authClient.useSession();
+  useRecurringSync(Boolean(session));
   if (isPending) {
     return (
       <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.background }}>

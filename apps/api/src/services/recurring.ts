@@ -5,9 +5,15 @@
  * budgets) jusqu'à la fin du mois suivant. Valider une occurrence la passe en `cleared` ; l'ignorer la
  * supprime logiquement : elle reste dans l'index unique (règle, échéance) et n'est jamais régénérée.
  *
- * Pas de tâche planifiée : `syncRecurring` est appelée au début des lectures qui en dépendent. Elle
- * est idempotente (curseur `next_occurrence` + index unique) et sérialisée par utilisateur
- * (verrou consultatif transactionnel), toujours pris AVANT les verrous de comptes.
+ * Pas de tâche planifiée et aucune écriture dans les lectures : la génération (`syncRecurring`) est
+ * déclenchée par la mutation `recurring.sync` (appelée par les clients à l'ouverture et au retour au
+ * premier plan) et par les mutations de règles. Elle est idempotente (curseur `next_occurrence` +
+ * index unique) et sérialisée par utilisateur (verrou consultatif transactionnel).
+ *
+ * Ordre des verrous (anti-interblocage, identique au grand livre) : verrou consultatif utilisateur →
+ * règles (FOR UPDATE) → TOUS les comptes concernés, une seule fois, triés par id → lignes de
+ * transactions. Aucune insertion n'a lieu avant le verrouillage des comptes : le verrou de clé
+ * étrangère (FOR KEY SHARE) posé par un INSERT ne porte donc que sur un compte déjà verrouillé.
  */
 import {
   and,
@@ -52,9 +58,24 @@ import {
   recomputeBalance,
   sumCents,
 } from "./common";
-import { type CreateInput, buildSplits, rebalanceSplits, validateRefs } from "./ledger";
+import {
+  CONFLICT_MESSAGE,
+  type CreateInput,
+  buildSplits,
+  rebalanceSplits,
+  validateRefs,
+} from "./ledger";
 
-const { recurringRule, transaction, transactionSplit, account } = schema;
+const {
+  recurringRule,
+  transaction,
+  transactionSplit,
+  account,
+  category,
+  paymentMethod,
+  project,
+  projectCategory,
+} = schema;
 
 type DbWithTx = Db & { transaction: Tx["transaction"] };
 type Template = z.output<typeof recurringTemplateInput>;
@@ -146,14 +167,131 @@ function operationInput(
   };
 }
 
+// ── Références du modèle (comptes, catégories, moyens de paiement, projets) ─────
+/** Raison pour laquelle une règle ne peut plus générer ; exposée dans `recurring.list` (`pausedReason`). */
+export type PausedReason =
+  | "invalid_rule"
+  | "account_unavailable"
+  | "category_unavailable"
+  | "payment_method_unavailable"
+  | "project_unavailable";
+
+const PAUSED_MESSAGES: Record<PausedReason, string> = {
+  invalid_rule: "Règle de récurrence illisible",
+  account_unavailable: "Un compte de cette récurrence est archivé ou supprimé",
+  category_unavailable: "Une catégorie de cette récurrence est archivée ou supprimée",
+  payment_method_unavailable:
+    "Le moyen de paiement de cette récurrence est archivé, supprimé ou rattaché à un autre compte",
+  project_unavailable: "Un projet de cette récurrence est supprimé",
+};
+
+/** Références utilisables (ni archivées ni supprimées) de l'utilisateur. */
+interface RefState {
+  accounts: Set<string>;
+  categories: Set<string>;
+  /** Moyen de paiement → compte de rattachement. */
+  paymentMethods: Map<string, string>;
+  projects: Set<string>;
+  /** Catégorie de projet → projet. */
+  projectCategories: Map<string, string>;
+}
+
+async function loadRefState(db: Db, userId: string): Promise<RefState> {
+  const accounts = await db
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, userId), isNull(account.deletedAt), isNull(account.archivedAt)));
+  const categories = await db
+    .select({ id: category.id })
+    .from(category)
+    .where(
+      and(eq(category.userId, userId), isNull(category.deletedAt), isNull(category.archivedAt)),
+    );
+  const pms = await db
+    .select({ id: paymentMethod.id, accountId: paymentMethod.accountId })
+    .from(paymentMethod)
+    .where(
+      and(
+        eq(paymentMethod.userId, userId),
+        isNull(paymentMethod.deletedAt),
+        isNull(paymentMethod.archivedAt),
+      ),
+    );
+  const projects = await db
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.userId, userId), isNull(project.deletedAt)));
+  const projectCats = projects.length
+    ? await db
+        .select({ id: projectCategory.id, projectId: projectCategory.projectId })
+        .from(projectCategory)
+        .where(
+          inArray(
+            projectCategory.projectId,
+            projects.map((p) => p.id),
+          ),
+        )
+    : [];
+  return {
+    accounts: new Set(accounts.map((a) => a.id)),
+    categories: new Set(categories.map((c) => c.id)),
+    paymentMethods: new Map(pms.map((p) => [p.id, p.accountId])),
+    projects: new Set(projects.map((p) => p.id)),
+    projectCategories: new Map(projectCats.map((c) => [c.id, c.projectId])),
+  };
+}
+
+/** Comptes touchés par le modèle (deux pour un transfert). */
+function templateAccounts(t: Template) {
+  return t.type === "transfer" ? [t.fromAccountId, t.toAccountId] : [t.accountId];
+}
+
+/** `null` si toutes les références du modèle sont encore utilisables (fonction pure). */
+function templateIssue(t: Template, refs: RefState): PausedReason | null {
+  if (templateAccounts(t).some((a) => !refs.accounts.has(a))) return "account_unavailable";
+  if (t.type === "transfer") return null;
+  const parts = t.splits?.length
+    ? t.splits
+    : [
+        {
+          categoryId: t.categoryId,
+          projectId: t.projectId,
+          projectCategoryId: t.projectCategoryId,
+        },
+      ];
+  if (parts.some((p) => p.categoryId && !refs.categories.has(p.categoryId)))
+    return "category_unavailable";
+  if (t.paymentMethodId && refs.paymentMethods.get(t.paymentMethodId) !== t.accountId)
+    return "payment_method_unavailable";
+  if (
+    parts.some(
+      (p) =>
+        (p.projectId && !refs.projects.has(p.projectId)) ||
+        (p.projectCategoryId && refs.projectCategories.get(p.projectCategoryId) !== p.projectId),
+    )
+  )
+    return "project_unavailable";
+  return null;
+}
+
+/** Raison d'arrêt d'une règle stockée : illisible ou référence devenue inutilisable. */
+function ruleIssue(row: RuleRow, refs: RefState): PausedReason | null {
+  const tpl = fromStored(row.template);
+  if (!tpl || !safeParseRule(row.rrule)) return "invalid_rule";
+  return templateIssue(tpl, refs);
+}
+
 async function validateTemplate(tx: Db, userId: string, t: Template, date: string) {
   if (t.type === "transfer") {
     await assertOwned(tx, userId, "account", [t.fromAccountId, t.toAccountId]);
-    return;
+  } else {
+    const input = operationInput(t, date);
+    const { splits } = buildSplits(input);
+    await validateRefs(tx, userId, input, splits);
   }
-  const input = operationInput(t, date);
-  const { splits } = buildSplits(input);
-  await validateRefs(tx, userId, input, splits);
+  // Plus strict que le grand livre : une règle ne vise pas une catégorie archivée.
+  const issue = templateIssue(t, await loadRefState(tx, userId));
+  if (issue) throw new TRPCError({ code: "BAD_REQUEST", message: PAUSED_MESSAGES[issue] });
 }
 
 // ── Verrou et génération ────────────────────────────────────────────────────
@@ -264,73 +402,158 @@ const dueAutoPost = (userId: string, today: string) =>
     isNull(recurringRule.deletedAt),
   );
 
-/** Génération + validation automatique. Suppose le verrou utilisateur pris. */
-async function syncInTx(tx: Tx, userId: string, today: string, horizon: string) {
+/** Règle `autoPost` ayant au moins une échéance arrivée (à valider, donc à revalider). */
+const hasDueAutoPost = (userId: string, today: string) =>
+  and(
+    eq(recurringRule.autoPost, true),
+    sql`exists (select 1 from ${transaction}
+      where ${transaction.recurringRuleId} = ${recurringRule.id}
+        and ${transaction.userId} = ${userId}
+        and ${transaction.status} = 'planned'
+        and ${transaction.deletedAt} is null
+        and ${transaction.date} <= ${today})`,
+  );
+
+/** Arrêt automatique d'une règle dont une référence n'est plus utilisable. */
+async function autoPause(
+  tx: Tx,
+  userId: string,
+  ruleId: string,
+  today: string,
+  reason: PausedReason,
+) {
+  await tx
+    .update(recurringRule)
+    .set({ active: false, nextOccurrence: null })
+    .where(and(eq(recurringRule.id, ruleId), eq(recurringRule.userId, userId)));
+  await dropFuturePlanned(tx, userId, ruleId, today, "auto_pause");
+  await audit(tx, userId, "recurring_rule", ruleId, "auto_pause", { reason });
+}
+
+/**
+ * Génération + validation automatique. Suppose le verrou utilisateur pris.
+ * `extraAccounts` / `beforeWrite` : écritures de l'appelant (ex. `updateRule`) exécutées APRÈS le
+ * verrouillage des comptes, pour ne jamais tenir un verrou de ligne en attendant un compte.
+ */
+async function syncInTx(
+  tx: Tx,
+  userId: string,
+  today: string,
+  horizon: string,
+  {
+    extraAccounts = [],
+    beforeWrite,
+  }: { extraAccounts?: string[]; beforeWrite?: () => Promise<void> } = {},
+) {
   let created = 0;
-  const rules = await tx
-    .select()
-    .from(recurringRule)
-    .where(dueRules(userId, horizon))
-    .orderBy(asc(recurringRule.id))
-    .for("update");
-  for (const rule of rules) {
-    const parsed = safeParseRule(rule.rrule);
-    const tpl = fromStored(rule.template);
-    if (!parsed || !tpl) {
-      // Ligne illisible (antérieure à la phase 6) : on arrête de la considérer.
-      await tx
-        .update(recurringRule)
-        .set({ nextOccurrence: null })
-        .where(eq(recurringRule.id, rule.id));
+  // 1. Règles à générer ou dont une échéance autoPost est arrivée, verrouillées (ordre des id).
+  const selectRules = () =>
+    tx
+      .select()
+      .from(recurringRule)
+      .where(
+        and(
+          eq(recurringRule.userId, userId),
+          eq(recurringRule.active, true),
+          isNull(recurringRule.deletedAt),
+          or(
+            and(
+              isNotNull(recurringRule.nextOccurrence),
+              lte(recurringRule.nextOccurrence, horizon),
+            ),
+            hasDueAutoPost(userId, today),
+          ),
+        ),
+      )
+      .orderBy(asc(recurringRule.id))
+      .for("update");
+  const parse = (rows: RuleRow[]) =>
+    rows.map((row) => ({ row, rule: safeParseRule(row.rrule), tpl: fromStored(row.template) }));
+  let parsed = parse(await selectRules());
+
+  // 2. Tous les comptes concernés, verrouillés une seule fois, triés, AVANT toute insertion.
+  const dueBefore = await tx
+    .select({ accountId: transaction.accountId })
+    .from(transaction)
+    .innerJoin(recurringRule, eq(recurringRule.id, transaction.recurringRuleId))
+    .where(dueAutoPost(userId, today));
+  const locked = new Set([
+    ...parsed.flatMap((p) => (p.tpl ? templateAccounts(p.tpl) : [])),
+    ...dueBefore.map((d) => d.accountId),
+    ...extraAccounts,
+  ]);
+  await lockAccounts(tx, [...locked]);
+  if (beforeWrite) {
+    await beforeWrite();
+    parsed = parse(await selectRules());
+  }
+
+  // 3. Revalidation des références (états des comptes stables sous verrou), puis génération.
+  const refs = await loadRefState(tx, userId);
+  for (const { row, rule, tpl } of parsed) {
+    if (!rule || !tpl) {
+      await autoPause(tx, userId, row.id, today, "invalid_rule");
       continue;
     }
-    const limit = rule.endDate ? minDate(rule.endDate, horizon) : horizon;
-    for (const date of occurrencesBetween(parsed, rule.startDate, rule.nextOccurrence!, limit)) {
-      if (await insertOccurrence(tx, userId, rule, tpl, date)) created++;
+    const issue = templateIssue(tpl, refs);
+    if (issue) {
+      await autoPause(tx, userId, row.id, today, issue);
+      continue;
+    }
+    // Filet : jamais d'insertion sur un compte non verrouillé (traitée à la prochaine sync).
+    if (templateAccounts(tpl).some((a) => !locked.has(a))) continue;
+    if (!row.nextOccurrence || row.nextOccurrence > horizon) continue;
+    const limit = row.endDate ? minDate(row.endDate, horizon) : horizon;
+    for (const date of occurrencesBetween(rule, row.startDate, row.nextOccurrence, limit)) {
+      if (await insertOccurrence(tx, userId, row, tpl, date)) created++;
     }
     await tx
       .update(recurringRule)
-      .set({ nextOccurrence: cursorFrom(parsed, rule.startDate, rule.endDate, addDays(limit, 1)) })
-      .where(eq(recurringRule.id, rule.id));
+      .set({ nextOccurrence: cursorFrom(rule, row.startDate, row.endDate, addDays(limit, 1)) })
+      .where(eq(recurringRule.id, row.id));
   }
 
-  // Validation automatique des échéances arrivées (les deux jambes d'un transfert portent la règle).
-  const due = await tx
+  // 4. Validation automatique des échéances arrivées (les deux jambes d'un transfert portent la
+  // règle). Jamais sur un compte archivé ; une ligne déplacée entre-temps vers un compte non
+  // verrouillé est laissée à la prochaine synchronisation.
+  const dueRows = await tx
     .select({
       id: transaction.id,
       accountId: transaction.accountId,
       amount: transaction.amount,
       type: transaction.type,
+      transferId: transaction.transferId,
     })
     .from(transaction)
     .innerJoin(recurringRule, eq(recurringRule.id, transaction.recurringRuleId))
-    .where(dueAutoPost(userId, today));
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(and(dueAutoPost(userId, today), isNull(account.archivedAt), isNull(account.deletedAt)))
+    .for("update", { of: transaction });
+  const eligible = dueRows.filter((d) => locked.has(d.accountId));
+  const legCount = new Map<string, number>();
+  for (const d of eligible)
+    if (d.transferId) legCount.set(d.transferId, (legCount.get(d.transferId) ?? 0) + 1);
+  const due = eligible.filter((d) => !d.transferId || legCount.get(d.transferId) === 2);
   if (due.length) {
-    const accounts = [...new Set(due.map((d) => d.accountId))];
-    await lockAccounts(tx, accounts);
     await tx
       .update(transaction)
       .set({ status: "cleared" })
       .where(
-        and(
-          inArray(
-            transaction.id,
-            due.map((d) => d.id),
-          ),
-          eq(transaction.status, "planned"),
-          isNull(transaction.deletedAt),
+        inArray(
+          transaction.id,
+          due.map((d) => d.id),
         ),
       );
-    for (const a of accounts) await recomputeBalance(tx, a);
+    for (const a of new Set(due.map((d) => d.accountId))) await recomputeBalance(tx, a);
   }
   const posted = due.filter((d) => d.type !== "transfer" || d.amount < 0n).length;
   return { created, posted };
 }
 
 /**
- * Génère les occurrences jusqu'à l'horizon (fin du mois suivant, ou `until`) et valide celles des
- * règles `autoPost` arrivées à échéance. Idempotente ; ne prend ni transaction ni verrou s'il n'y a
- * rien à faire (deux lectures indexées).
+ * Génère les occurrences jusqu'à l'horizon (fin du mois suivant, ou `until`, 12 mois au plus) et
+ * valide celles des règles `autoPost` arrivées à échéance. Idempotente ; ne prend ni transaction ni
+ * verrou s'il n'y a rien à faire (deux lectures indexées). Réservée aux mutations.
  */
 export async function syncRecurring(
   db: DbWithTx,
@@ -360,7 +583,7 @@ export async function syncRecurring(
 }
 
 // ── Règles ──────────────────────────────────────────────────────────────────
-function toView(row: RuleRow, today: string) {
+function toView(row: RuleRow, today: string, pausedReason: PausedReason | null = null) {
   const rule = safeParseRule(row.rrule);
   const template = fromStored(row.template);
   const nextDate = row.active && rule ? cursorFrom(rule, row.startDate, row.endDate, today) : null;
@@ -376,6 +599,11 @@ function toView(row: RuleRow, today: string) {
     active: row.active,
     /** Prochaine échéance à partir d'aujourd'hui (null si en pause ou terminée). */
     nextDate,
+    /**
+     * Règle en pause dont une référence est devenue inutilisable (compte, catégorie, moyen de
+     * paiement ou projet archivé / supprimé, ou règle illisible) ; null sinon (pause volontaire).
+     */
+    pausedReason: row.active ? null : pausedReason,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -398,36 +626,51 @@ async function loadRule(tx: Db, userId: string, id: string, { lock = false } = {
   return row;
 }
 
+const futurePlannedWhere = (userId: string, ruleId: string, today: string) =>
+  and(
+    eq(transaction.userId, userId),
+    eq(transaction.recurringRuleId, ruleId),
+    eq(transaction.status, "planned"),
+    isNull(transaction.deletedAt),
+    gte(transaction.occurrenceDate, today),
+    sql`${transaction.updatedAt} = ${transaction.createdAt}`,
+  );
+
 /**
  * Supprime physiquement les occurrences à venir (échéance ≥ aujourd'hui) encore `planned` et jamais
  * modifiées : elles n'ont jamais compté nulle part et seront régénérées. Les occurrences validées,
  * modifiées à la main (updatedAt ≠ createdAt) ou ignorées (supprimées logiquement) sont conservées.
+ * Les identifiants supprimés sont journalisés (audit_log, action `drop_planned`).
  */
-async function dropFuturePlanned(tx: Db, userId: string, ruleId: string, today: string) {
+async function dropFuturePlanned(
+  tx: Db,
+  userId: string,
+  ruleId: string,
+  today: string,
+  reason: "update" | "pause" | "auto_pause",
+) {
   const removed = await tx
     .delete(transaction)
-    .where(
-      and(
-        eq(transaction.userId, userId),
-        eq(transaction.recurringRuleId, ruleId),
-        eq(transaction.status, "planned"),
-        isNull(transaction.deletedAt),
-        gte(transaction.occurrenceDate, today),
-        sql`${transaction.updatedAt} = ${transaction.createdAt}`,
-      ),
-    )
+    .where(futurePlannedWhere(userId, ruleId, today))
     .returning({ id: transaction.id });
+  if (removed.length) {
+    await audit(tx, userId, "recurring_rule", ruleId, "drop_planned", {
+      reason,
+      transactionIds: removed.map((r) => r.id),
+    });
+  }
   return removed.length;
 }
 
-export async function listRules(db: DbWithTx, userId: string, today: string) {
-  await syncRecurring(db, userId, today);
+/** Lecture seule (aucune génération) : les clients appellent `recurring.sync` à l'ouverture. */
+export async function listRules(db: Db, userId: string, today: string) {
   const rows = await db
     .select()
     .from(recurringRule)
     .where(and(eq(recurringRule.userId, userId), isNull(recurringRule.deletedAt)))
     .orderBy(asc(recurringRule.createdAt));
-  return rows.map((r) => toView(r, today));
+  const refs = rows.some((r) => !r.active) ? await loadRefState(db, userId) : null;
+  return rows.map((r) => toView(r, today, refs && !r.active ? ruleIssue(r, refs) : null));
 }
 
 export async function createRule(db: DbWithTx, userId: string, input: RuleInput, today: string) {
@@ -466,23 +709,38 @@ export async function updateRule(
     await lockUser(tx, userId);
     const old = await loadRule(tx, userId, id, { lock: true });
     await validateTemplate(tx, userId, input.template, input.startDate);
-    const removed = await dropFuturePlanned(tx, userId, id, today);
-    const [row] = await tx
-      .update(recurringRule)
-      .set({
-        template: toStored(input.template),
-        rrule: formatRule(input.rule),
-        startDate: input.startDate,
-        endDate: input.endDate ?? null,
-        autoPost: input.autoPost,
-        nextOccurrence: old.active
-          ? cursorFrom(input.rule, input.startDate, input.endDate ?? null, today)
-          : old.nextOccurrence,
-      })
-      .where(and(eq(recurringRule.id, id), eq(recurringRule.userId, userId)))
-      .returning();
-    await audit(tx, userId, "recurring_rule", id, "update", { removedPlanned: removed });
-    await syncInTx(tx, userId, today, horizonFor(today));
+    const oldTpl = fromStored(old.template);
+    const dropped = await tx
+      .select({ accountId: transaction.accountId })
+      .from(transaction)
+      .where(futurePlannedWhere(userId, id, today));
+    let row: RuleRow | undefined;
+    // Suppression et mise à jour après le verrouillage des comptes (anciens, nouveaux, échéances).
+    await syncInTx(tx, userId, today, horizonFor(today), {
+      extraAccounts: [
+        ...(oldTpl ? templateAccounts(oldTpl) : []),
+        ...templateAccounts(input.template),
+        ...dropped.map((d) => d.accountId),
+      ],
+      beforeWrite: async () => {
+        const removed = await dropFuturePlanned(tx, userId, id, today, "update");
+        [row] = await tx
+          .update(recurringRule)
+          .set({
+            template: toStored(input.template),
+            rrule: formatRule(input.rule),
+            startDate: input.startDate,
+            endDate: input.endDate ?? null,
+            autoPost: input.autoPost,
+            nextOccurrence: old.active
+              ? cursorFrom(input.rule, input.startDate, input.endDate ?? null, today)
+              : old.nextOccurrence,
+          })
+          .where(and(eq(recurringRule.id, id), eq(recurringRule.userId, userId)))
+          .returning();
+        await audit(tx, userId, "recurring_rule", id, "update", { removedPlanned: removed });
+      },
+    });
     return toView(row!, today);
   });
 }
@@ -501,8 +759,14 @@ export async function setRuleActive(
     if (old.active === active) return toView(old, today);
     const parsed = safeParseRule(old.rrule);
     if (!parsed)
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Règle de récurrence illisible" });
-    if (!active) await dropFuturePlanned(tx, userId, id, today);
+      throw new TRPCError({ code: "BAD_REQUEST", message: PAUSED_MESSAGES.invalid_rule });
+    if (active) {
+      // Reprise refusée tant qu'une référence est inutilisable : il faut d'abord modifier la règle.
+      const issue = ruleIssue(old, await loadRefState(tx, userId));
+      if (issue) throw new TRPCError({ code: "BAD_REQUEST", message: PAUSED_MESSAGES[issue] });
+    } else {
+      await dropFuturePlanned(tx, userId, id, today, "pause");
+    }
     const [row] = await tx
       .update(recurringRule)
       .set({
@@ -548,10 +812,13 @@ export async function deleteRule(db: DbWithTx, userId: string, id: string) {
 }
 
 // ── Échéances ───────────────────────────────────────────────────────────────
-/** Échéances du mois (à venir et déjà validées) ; un transfert n'apparaît qu'une fois. */
-export async function upcoming(db: DbWithTx, userId: string, month: string, today: string) {
+/**
+ * Échéances du mois (à venir et déjà validées) ; un transfert n'apparaît qu'une fois. Lecture seule :
+ * ne montre que les échéances déjà générées (jusqu'à M+1 après `recurring.sync()` ; au-delà, le
+ * client appelle d'abord `recurring.sync({ month })`).
+ */
+export async function upcoming(db: Db, userId: string, month: string, today: string) {
   const { start, endExclusive } = monthRange(month);
-  await syncRecurring(db, userId, today, { until: addDays(endExclusive, -1) });
   const rows = await db
     .select({
       tx: transaction,
@@ -643,8 +910,18 @@ export async function upcoming(db: DbWithTx, userId: string, month: string, toda
   };
 }
 
-/** Occurrence `planned` de l'utilisateur et ses jambes (2 pour un transfert), verrouillées. */
-async function loadPlanned(tx: Tx, userId: string, transactionId: string) {
+/**
+ * Occurrence `planned` de l'utilisateur et ses jambes (2 pour un transfert), verrouillées.
+ * `locked` : comptes déjà verrouillés par l'appelant (dans l'ordre) ; sinon ils le sont ici.
+ * `lenient` : renvoie `null` au lieu d'une erreur (échéance disparue, déjà validée ou déplacée vers un
+ * compte non verrouillé), pour les traitements par lot.
+ */
+async function loadPlanned(
+  tx: Tx,
+  userId: string,
+  transactionId: string,
+  { locked, lenient = false }: { locked?: ReadonlySet<string>; lenient?: boolean } = {},
+): Promise<{ main: TxRow; legs: TxRow[] } | null> {
   const [first] = await tx
     .select()
     .from(transaction)
@@ -655,18 +932,22 @@ async function loadPlanned(tx: Tx, userId: string, transactionId: string) {
         isNull(transaction.deletedAt),
       ),
     );
-  if (!first) throw notFound("Échéance");
+  if (!first) {
+    if (lenient) return null;
+    throw notFound("Échéance");
+  }
   const where = first.transferId
     ? and(eq(transaction.transferId, first.transferId), eq(transaction.userId, userId))
     : eq(transaction.id, first.id);
-  const legsBefore = await tx
-    .select({ accountId: transaction.accountId })
-    .from(transaction)
-    .where(where);
-  await lockAccounts(
-    tx,
-    legsBefore.map((l) => l.accountId),
-  );
+  let held = locked;
+  if (!held) {
+    const legsBefore = await tx
+      .select({ accountId: transaction.accountId })
+      .from(transaction)
+      .where(where);
+    held = new Set(legsBefore.map((l) => l.accountId));
+    await lockAccounts(tx, [...held]);
+  }
   const legs: TxRow[] = await tx
     .select()
     .from(transaction)
@@ -674,15 +955,34 @@ async function loadPlanned(tx: Tx, userId: string, transactionId: string) {
     .orderBy(asc(transaction.amount))
     .for("update");
   const main = legs.find((l) => l.id === transactionId);
-  if (!main) throw notFound("Échéance");
-  if (main.status !== "planned")
+  if (!main) {
+    if (lenient) return null;
+    throw notFound("Échéance");
+  }
+  if (legs.some((l) => !held.has(l.accountId))) {
+    if (lenient) return null;
+    throw new TRPCError({ code: "CONFLICT", message: CONFLICT_MESSAGE });
+  }
+  if (main.status !== "planned") {
+    if (lenient) return null;
     throw new TRPCError({ code: "BAD_REQUEST", message: "Cette échéance est déjà validée" });
+  }
   return { main, legs };
 }
 
 /** planned → cleared ; montant et date ajustables (R3 : ventilations rééquilibrées au prorata). */
-async function confirmInTx(tx: Tx, userId: string, input: z.output<typeof recurringConfirmInput>) {
-  const { main, legs } = await loadPlanned(tx, userId, input.transactionId);
+async function confirmInTx(
+  tx: Tx,
+  userId: string,
+  input: z.output<typeof recurringConfirmInput>,
+  batch?: { locked: ReadonlySet<string> },
+) {
+  const loaded = await loadPlanned(tx, userId, input.transactionId, {
+    locked: batch?.locked,
+    lenient: !!batch,
+  });
+  if (!loaded) return null;
+  const { main, legs } = loaded;
   const date = input.date ?? main.date;
   const amount = input.amount ?? abs(main.amount);
   if (main.type === "transfer") {
@@ -737,7 +1037,7 @@ export async function confirmOccurrence(
 ) {
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
-    return confirmInTx(tx, userId, input);
+    return (await confirmInTx(tx, userId, input))!;
   });
 }
 
@@ -745,7 +1045,7 @@ export async function confirmOccurrence(
 export async function skipOccurrence(db: DbWithTx, userId: string, transactionId: string) {
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
-    const { main, legs } = await loadPlanned(tx, userId, transactionId);
+    const { main, legs } = (await loadPlanned(tx, userId, transactionId))!;
     if (!main.recurringRuleId)
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -779,7 +1079,11 @@ export async function confirmAll(
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
     const rows = await tx
-      .select({ id: transaction.id })
+      .select({
+        id: transaction.id,
+        accountId: transaction.accountId,
+        transferId: transaction.transferId,
+      })
       .from(transaction)
       .where(
         and(
@@ -793,18 +1097,42 @@ export async function confirmAll(
         ),
       )
       .orderBy(asc(transaction.date));
-    for (const r of rows) await confirmInTx(tx, userId, { transactionId: r.id });
-    return { count: rows.length };
+    // Tous les comptes concernés (y compris ceux des jambes entrantes), verrouillés une seule fois,
+    // triés, avant toute écriture.
+    const transferIds = rows.map((r) => r.transferId).filter((x): x is string => !!x);
+    const incoming = transferIds.length
+      ? await tx
+          .select({ accountId: transaction.accountId })
+          .from(transaction)
+          .where(and(eq(transaction.userId, userId), inArray(transaction.transferId, transferIds)))
+      : [];
+    const locked = new Set([...rows, ...incoming].map((r) => r.accountId));
+    await lockAccounts(tx, [...locked]);
+    let count = 0;
+    for (const r of rows) {
+      if (await confirmInTx(tx, userId, { transactionId: r.id }, { locked })) count++;
+    }
+    return { count };
   });
 }
 
 /**
  * Solde prévisionnel (R6) : solde réel + Σ opérations `planned` datées jusqu'à la fin du mois
- * (y compris les échéances passées non encore validées).
+ * (y compris les échéances passées non encore validées) + échéances futures pas encore générées,
+ * calculées à la volée (lecture seule, aucune écriture). Mois accepté : du mois courant à
+ * M+`MAX_HORIZON_MONTHS` ; sinon BAD_REQUEST.
  */
-export async function forecast(db: DbWithTx, userId: string, month: string, today: string) {
+export async function forecast(db: Db, userId: string, month: string, today: string) {
+  const current = monthKeyOf(today);
+  const last = addMonths(current, MAX_HORIZON_MONTHS);
+  if (month < current || month > last) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Prévision possible du mois courant à ${last} seulement`,
+    });
+  }
   const { endExclusive } = monthRange(month);
-  await syncRecurring(db, userId, today, { until: addDays(endExclusive, -1) });
+  const monthEnd = addDays(endExclusive, -1);
   const accounts = await db
     .select()
     .from(account)
@@ -823,6 +1151,9 @@ export async function forecast(db: DbWithTx, userId: string, month: string, toda
     )
     .groupBy(transaction.accountId);
   const byAccount = new Map(planned.map((p) => [p.accountId, p.total]));
+  for (const [accountId, amount] of await virtualOccurrences(db, userId, monthEnd)) {
+    byAccount.set(accountId, (byAccount.get(accountId) ?? 0n) + amount);
+  }
   const items = accounts.map((a) => {
     const plannedTotal = byAccount.get(a.id) ?? 0n;
     return {
@@ -845,4 +1176,50 @@ export async function forecast(db: DbWithTx, userId: string, month: string, toda
       forecastBalance: nw.reduce((s, i) => s + i.forecastBalance, 0n),
     },
   };
+}
+
+/**
+ * Montants signés, par compte, des échéances que `syncRecurring` générerait jusqu'à `until` mais qui
+ * n'existent pas encore (à partir du curseur, hors échéances déjà présentes ou ignorées, hors règles
+ * dont une référence est inutilisable). Lecture seule.
+ */
+async function virtualOccurrences(db: Db, userId: string, until: string) {
+  const out = new Map<string, bigint>();
+  const rules = await db.select().from(recurringRule).where(dueRules(userId, until));
+  if (!rules.length) return out;
+  const refs = await loadRefState(db, userId);
+  const from = rules.reduce((m, r) => minDate(m, r.nextOccurrence!), until);
+  const existing = await db
+    .select({ ruleId: transaction.recurringRuleId, date: transaction.occurrenceDate })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        inArray(
+          transaction.recurringRuleId,
+          rules.map((r) => r.id),
+        ),
+        gte(transaction.occurrenceDate, from),
+        lte(transaction.occurrenceDate, until),
+      ),
+    );
+  const seen = new Set(existing.map((e) => `${e.ruleId}|${e.date}`));
+  const add = (accountId: string, amount: bigint) =>
+    out.set(accountId, (out.get(accountId) ?? 0n) + amount);
+  for (const row of rules) {
+    const rule = safeParseRule(row.rrule);
+    const tpl = fromStored(row.template);
+    if (!rule || !tpl || templateIssue(tpl, refs)) continue;
+    const limit = row.endDate ? minDate(row.endDate, until) : until;
+    for (const date of occurrencesBetween(rule, row.startDate, row.nextOccurrence!, limit)) {
+      if (seen.has(`${row.id}|${date}`)) continue;
+      if (tpl.type === "transfer") {
+        add(tpl.fromAccountId, -tpl.amount);
+        add(tpl.toAccountId, tpl.amount);
+      } else {
+        add(tpl.accountId, tpl.type === "expense" ? -tpl.amount : tpl.amount);
+      }
+    }
+  }
+  return out;
 }

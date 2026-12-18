@@ -17,6 +17,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut, useSession } from "@/lib/auth-client";
 import { EXPIRED_LOGIN_URL } from "@/lib/session";
+import { useRecurringSync } from "@/lib/use-recurring-sync";
 
 const nav = [
   { href: "/", label: "Tableau de bord", short: "Accueil", Icon: LayoutDashboard },
@@ -32,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const loggingOut = useRef(false);
+  useRecurringSync(Boolean(session));
 
   useEffect(() => {
     if (isPending || session || loggingOut.current) return;

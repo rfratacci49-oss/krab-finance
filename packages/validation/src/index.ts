@@ -409,6 +409,11 @@ export const recurringConfirmInput = z.object({
   date: isoDate.optional(),
 });
 export const recurringSkipInput = z.object({ transactionId: z.uuid() });
+/**
+ * Génération des échéances : jusqu'à la fin du mois suivant, ou jusqu'à la fin de `month` s'il est
+ * plus loin (12 mois au plus). Entrée facultative : `recurring.sync()`.
+ */
+export const recurringSyncInput = z.object({ month: monthKey.optional() }).optional();
 export const recurringConfirmAllInput = z.object({
   month: monthKey,
   /** Valide les échéances jusqu'à cette date incluse (défaut : aujourd'hui). */

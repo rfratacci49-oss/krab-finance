@@ -198,12 +198,10 @@ export const recurringRule = pgTable(
     /** Règle RFC 5545 (sous-ensemble, voir packages/domain/src/recurrence.ts), ex. « FREQ=MONTHLY;BYMONTHDAY=5 ». */
     rrule: text().notNull(),
     /**
-     * Point de départ de la règle (DTSTART), toujours fourni par l'API. Le défaut ne sert qu'à
-     * migrer les lignes antérieures à la phase 6 (aucune n'a pu être créée par l'API).
+     * Point de départ de la règle (DTSTART), toujours fourni par l'API. Pas de défaut (0005) : le
+     * CURRENT_DATE de 0004 ne servait qu'à migrer les lignes antérieures à la phase 6.
      */
-    startDate: date({ mode: "string" })
-      .notNull()
-      .default(sql`CURRENT_DATE`),
+    startDate: date({ mode: "string" }).notNull(),
     /** Curseur de génération : première occurrence pas encore générée (null = règle terminée). */
     nextOccurrence: date({ mode: "string" }),
     endDate: date({ mode: "string" }),
@@ -282,6 +280,11 @@ export const transaction = pgTable(
     check(
       "transaction_transfer_check",
       sql`(${t.type} = 'transfer') = (${t.transferId} IS NOT NULL)`,
+    ),
+    /** Une écriture issue d'une règle porte toujours son échéance (clé d'idempotence). */
+    check(
+      "transaction_recurring_occurrence_check",
+      sql`${t.recurringRuleId} IS NULL OR ${t.occurrenceDate} IS NOT NULL`,
     ),
   ],
 );
