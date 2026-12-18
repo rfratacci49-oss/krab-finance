@@ -1,10 +1,18 @@
-import { and, asc, eq, isNull, schema } from "@krab/db";
-import { categoryCreateInput, categoryUpdateInput, idInput } from "@krab/validation";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, max, schema, sql } from "@krab/db";
+import {
+  categoryCreateInput,
+  categoryRecentInput,
+  categoryUpdateInput,
+  idInput,
+} from "@krab/validation";
 import { TRPCError } from "@trpc/server";
 import { type Db, assertOwned, notFound } from "../services/common";
 import { protectedProcedure, router } from "../trpc";
 
-const { category, transactionSplit } = schema;
+const { category, transaction, transactionSplit } = schema;
+
+/** Nombre de transactions récentes examinées par `category.recent`. */
+export const RECENT_TRANSACTIONS_WINDOW = 100;
 
 /**
  * Hiérarchie limitée à un niveau (catégorie → sous-catégorie) : les agrégats en dépendent.
@@ -65,6 +73,49 @@ export const categoryRouter = router({
       )
       .orderBy(asc(category.sortOrder)),
   ),
+  /**
+   * Catégories les plus utilisées parmi les 100 dernières dépenses, revenus et remboursements
+   * (par date puis création), à égalité la plus récemment utilisée. Calcul SQL, isolé par utilisateur.
+   */
+  recent: protectedProcedure.input(categoryRecentInput).query(({ ctx, input }) => {
+    const recentTx = ctx.db.$with("recent_tx").as(
+      ctx.db
+        .select({ id: transaction.id, date: transaction.date, createdAt: transaction.createdAt })
+        .from(transaction)
+        .where(
+          and(
+            eq(transaction.userId, ctx.userId),
+            isNull(transaction.deletedAt),
+            inArray(transaction.type, ["expense", "income", "refund"]),
+          ),
+        )
+        .orderBy(desc(transaction.date), desc(transaction.createdAt))
+        .limit(RECENT_TRANSACTIONS_WINDOW),
+    );
+    const uses = sql<number>`count(*)::int`;
+    return ctx.db
+      .with(recentTx)
+      .select({ ...getTableColumns(category), uses })
+      .from(transactionSplit)
+      .innerJoin(recentTx, eq(recentTx.id, transactionSplit.transactionId))
+      .innerJoin(category, eq(category.id, transactionSplit.categoryId))
+      .where(
+        and(
+          eq(category.userId, ctx.userId),
+          eq(category.kind, input.kind),
+          isNull(category.deletedAt),
+          isNull(category.archivedAt),
+        ),
+      )
+      .groupBy(category.id)
+      .orderBy(
+        desc(uses),
+        desc(max(recentTx.date)),
+        desc(max(recentTx.createdAt)),
+        asc(category.sortOrder),
+      )
+      .limit(input.limit);
+  }),
   create: protectedProcedure.input(categoryCreateInput).mutation(async ({ ctx, input }) => {
     await assertValidParent(ctx.db, ctx.userId, null, input.parentId, input.kind);
     const [created] = await ctx.db

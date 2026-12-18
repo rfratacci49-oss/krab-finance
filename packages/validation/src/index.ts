@@ -5,25 +5,56 @@
 import { MoneyParseError, parseMoney } from "@krab/domain";
 import { z } from "zod";
 
-/** Montant saisi par l'utilisateur → centimes. */
-export const moneyInput = z.union([z.string(), z.bigint()]).transform((value, ctx) => {
-  if (typeof value === "bigint") return value;
-  try {
-    return parseMoney(value);
-  } catch (e) {
-    ctx.addIssue({
-      code: "custom",
-      message: e instanceof MoneyParseError ? "Montant invalide" : String(e),
-    });
-    return z.NEVER;
-  }
-});
+// Validation sans compilation JIT (`new Function`) : compatible avec la CSP stricte du web
+// (pas de 'unsafe-eval'). Coût négligeable pour nos schémas.
+z.config({ jitless: true });
+
+/**
+ * Plafond métier d'un montant saisi : 999 999 999,99 € (en centimes). Laisse une large marge avant
+ * le débordement des sommes `bigint` en base (2^63 centimes) et des agrégats statistiques.
+ */
+export const MAX_AMOUNT_CENTS = 99_999_999_999n;
+/** Longueur maximale d'un montant saisi en texte (avant analyse). */
+export const MAX_AMOUNT_TEXT_LENGTH = 32;
+
+const AMOUNT_TOO_LARGE = "Montant trop élevé (999 999 999,99 € au plus)";
+
+/** Montant saisi par l'utilisateur → centimes. Borné en longueur puis en valeur absolue. */
+export const moneyInput = z
+  .union([z.string().max(MAX_AMOUNT_TEXT_LENGTH, "Montant invalide"), z.bigint()])
+  .transform((value, ctx) => {
+    let cents: bigint;
+    if (typeof value === "bigint") {
+      cents = value;
+    } else {
+      try {
+        cents = parseMoney(value);
+      } catch (e) {
+        ctx.addIssue({
+          code: "custom",
+          message: e instanceof MoneyParseError ? "Montant invalide" : String(e),
+        });
+        return z.NEVER;
+      }
+    }
+    if (cents > MAX_AMOUNT_CENTS || cents < -MAX_AMOUNT_CENTS) {
+      ctx.addIssue({ code: "custom", message: AMOUNT_TOO_LARGE });
+      return z.NEVER;
+    }
+    return cents;
+  });
 
 export const positiveMoneyInput = moneyInput.refine((v) => v > 0n, "Le montant doit être positif");
 
-export const isoDate = z.iso.date({ message: "Date invalide (AAAA-MM-JJ)" });
-export const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois invalide (AAAA-MM)");
-export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Couleur invalide");
+export const isoDate = z.iso.date({ message: "Date invalide (AAAA-MM-JJ)" }).max(10);
+export const monthKey = z
+  .string()
+  .max(7)
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois invalide (AAAA-MM)");
+export const hexColor = z
+  .string()
+  .max(7)
+  .regex(/^#[0-9a-fA-F]{6}$/, "Couleur invalide");
 
 export const ACCOUNT_TYPES = [
   "checking",
@@ -99,7 +130,25 @@ const transactionBase = z.object({
 
 export const transactionCreateInput = transactionBase;
 export type TransactionCreateInput = z.input<typeof transactionCreateInput>;
-export const transactionUpdateInput = transactionBase.extend({ id: z.uuid() });
+/** Horodatage : `Date` (superjson) ou chaîne ISO 8601 avec fuseau. */
+const timestampInput = z.union([
+  z.date(),
+  z.iso
+    .datetime({ offset: true, message: "Horodatage invalide" })
+    .max(40)
+    .transform((s) => new Date(s)),
+]);
+
+/**
+ * Modification : remplace la transaction. Sans `splits` NI `categoryId` / `projectId` /
+ * `projectCategoryId`, les ventilations existantes sont conservées et, si le montant change,
+ * rééquilibrées proportionnellement (règle R3).
+ */
+export const transactionUpdateInput = transactionBase.extend({
+  id: z.uuid(),
+  /** `updatedAt` lu par le client : s'il ne correspond plus, la modification est refusée (CONFLICT). */
+  expectedUpdatedAt: timestampInput.optional(),
+});
 
 export const transferCreateInput = z
   .object({
@@ -129,10 +178,13 @@ export const transactionListInput = z.object({
   accountId: z.uuid().optional(),
   categoryId: z.uuid().optional(),
   projectId: z.uuid().optional(),
-  types: z.array(z.enum(["expense", "income", "refund", "transfer", "adjustment"])).optional(),
+  types: z
+    .array(z.enum(["expense", "income", "refund", "transfer", "adjustment"]))
+    .max(5)
+    .optional(),
   search: z.string().trim().max(100).optional(),
   limit: z.number().int().min(1).max(200).default(50),
-  offset: z.number().int().min(0).default(0),
+  offset: z.number().int().min(0).max(100_000).default(0),
 });
 
 // ── Catégories ───────────────────────────────────────────────────────────────
@@ -145,6 +197,11 @@ export const categoryCreateInput = z.object({
   icon: z.string().max(40).nullish(),
 });
 export const categoryUpdateInput = categoryCreateInput.partial().extend({ id: z.uuid() });
+/** Catégories les plus utilisées dans les transactions récentes (ajout rapide mobile). */
+export const categoryRecentInput = z.object({
+  kind: z.enum(["expense", "income"]),
+  limit: z.number().int().min(1).max(20).default(6),
+});
 
 // ── Budgets mensuels ─────────────────────────────────────────────────────────
 export const budgetLineInput = z.object({
@@ -232,3 +289,7 @@ export const paymentMethodCreateInput = z.object({
     .nullish(),
   color: hexColor.nullish(),
 });
+
+// ── Compte utilisateur (RGPD) ────────────────────────────────────────────────
+/** Nom affiché à l'inscription ou dans le profil. */
+export const MAX_USER_NAME_LENGTH = 80;

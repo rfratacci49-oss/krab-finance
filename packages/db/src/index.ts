@@ -5,9 +5,21 @@ import * as schema from "./schema";
 export { schema };
 export * from "drizzle-orm";
 
-export function createDb(url = process.env.DATABASE_URL) {
+export interface CreateDbOptions {
+  /**
+   * `statement_timeout` PostgreSQL (ms) posé sur chaque connexion : une requête plus longue est
+   * annulée. 0 ou absent = pas de limite (migrations).
+   */
+  statementTimeoutMs?: number;
+}
+
+export function createDb(url = process.env.DATABASE_URL, options: CreateDbOptions = {}) {
   if (!url) throw new Error("DATABASE_URL manquante (voir .env.example)");
-  const client = postgres(url, { max: 10 });
+  const { statementTimeoutMs } = options;
+  const client = postgres(url, {
+    max: 10,
+    ...(statementTimeoutMs ? { connection: { statement_timeout: statementTimeoutMs } } : {}),
+  });
   return { db: drizzle(client, { schema, casing: "snake_case" }), client };
 }
 

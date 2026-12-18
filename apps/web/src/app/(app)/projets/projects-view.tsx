@@ -50,7 +50,7 @@ export function ProjectsView() {
           <Skeleton className="h-48" />
         </div>
       ) : projects.error ? (
-        <QueryError error={projects.error} what="les projets" />
+        <QueryError error={projects.error} what="les projets" onRetry={() => projects.refetch()} />
       ) : projects.data.length === 0 ? (
         <EmptyState
           title="Aucun projet"

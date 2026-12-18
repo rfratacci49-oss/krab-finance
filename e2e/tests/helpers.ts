@@ -7,10 +7,19 @@ import { type Locator, type Page, expect } from "@playwright/test";
 
 let counter = 0;
 
-/** Montant tel qu'affiché par `formatMoney` : « 1 250,10 € » (espace fine insécable, puis insécable). */
+/**
+ * Montant tel qu'affiché par `formatMoney` : « 1 250,10 € » (espace fine insécable, puis insécable).
+ * Un montant négatif (« -12,34 » ou « −12,34 ») est rendu avec le vrai signe moins U+2212 ;
+ * le « + » explicite est conservé.
+ */
 export function eur(amount: string): string {
+  const first = amount[0];
   const [sign, rest] =
-    amount.startsWith("-") || amount.startsWith("+") ? [amount[0], amount.slice(1)] : ["", amount];
+    first === "-" || first === "\u2212"
+      ? ["\u2212", amount.slice(1)]
+      : first === "+"
+        ? ["+", amount.slice(1)]
+        : ["", amount];
   const [units, decimals] = rest.replace(/\s/g, "").split(",") as [string, string];
   return `${sign}${units.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f")},${decimals}\u00a0€`;
 }

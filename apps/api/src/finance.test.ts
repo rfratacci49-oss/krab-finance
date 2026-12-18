@@ -5,6 +5,7 @@
  */
 import { createDb, createDefaultCategories, schema } from "@krab/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createRateLimiter, rateLimitConfigFor } from "./rate-limit";
 import { appRouter } from "./router";
 import type { Context } from "./trpc";
 
@@ -22,6 +23,8 @@ suite("scénario financier", () => {
     const api = appRouter.createCaller({
       db,
       session: { user: { id, name: "Krab", email: "" } },
+      rateLimiter: createRateLimiter(rateLimitConfigFor("test")),
+      clientIp: null,
     } as unknown as Context);
     const cats = await api.category.list();
     return {
@@ -528,5 +531,264 @@ suite("scénario financier", () => {
         refundOfId: tx.id,
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  async function freshAccounts(u: Awaited<ReturnType<typeof newUser>>) {
+    const cc = (
+      await u.api.account.create({
+        name: "Courant",
+        type: "checking",
+        initialBalance: "1000",
+        openingDate: "2026-01-01",
+      })
+    ).id;
+    const la = (
+      await u.api.account.create({
+        name: "Livret A",
+        type: "savings_regulated",
+        openingDate: "2026-01-01",
+      })
+    ).id;
+    return { cc, la };
+  }
+
+  describe("R3 : modifier le montant d'une transaction ventilée", () => {
+    async function splitTx() {
+      const u = await newUser();
+      const { cc } = await freshAccounts(u);
+      const base = {
+        type: "expense" as const,
+        accountId: cc,
+        date: "2026-01-10",
+        label: "Supermarché",
+      };
+      const tx = await u.api.transaction.create({
+        ...base,
+        amount: "60",
+        splits: [
+          { amount: "40", categoryId: u.cat("Courses") },
+          { amount: "20", categoryId: u.cat("Loisirs"), note: "jeu" },
+        ],
+      });
+      return { u, cc, base, tx };
+    }
+
+    it("sans nouvelles ventilations : rééquilibrage proportionnel au centime, somme exacte", async () => {
+      const { u, cc, base, tx } = await splitTx();
+      await u.api.transaction.update({ id: tx.id, ...base, amount: "61" });
+      const got = await u.api.transaction.get({ id: tx.id });
+      expect(got.amount).toBe(-6100n);
+      // 6100 × 2/3 = 4066,67 et 6100 × 1/3 = 2033,33 : le centime restant va au plus fort reste.
+      expect(got.splits.map((s) => [s.categoryId, s.amount, s.note])).toEqual([
+        [u.cat("Courses"), -4067n, null],
+        [u.cat("Loisirs"), -2033n, "jeu"],
+      ]);
+      expect((await u.api.account.list()).find((a) => a.id === cc)!.currentBalance).toBe(93900n);
+      const m = await u.api.stats.month({ month: "2026-01" });
+      expect(m.expense).toBe(6100n);
+      expect(m.byCategory.reduce((a, c) => a + c.amount, 0n)).toBe(6100n);
+    });
+
+    it("conserve aussi la catégorie d'une transaction non ventilée", async () => {
+      const u = await newUser();
+      const { cc } = await freshAccounts(u);
+      const base = { type: "expense" as const, accountId: cc, date: "2026-01-10", label: "Pain" };
+      const tx = await u.api.transaction.create({
+        ...base,
+        amount: "3",
+        categoryId: u.cat("Courses"),
+      });
+      await u.api.transaction.update({ id: tx.id, ...base, amount: "3,20" });
+      const got = await u.api.transaction.get({ id: tx.id });
+      expect(got.splits.map((s) => [s.categoryId, s.amount])).toEqual([[u.cat("Courses"), -320n]]);
+    });
+
+    it("des ventilations fournies priment, une affectation unique explicite aussi", async () => {
+      const { u, base, tx } = await splitTx();
+      await u.api.transaction.update({
+        id: tx.id,
+        ...base,
+        amount: "61",
+        splits: [
+          { amount: "1", categoryId: u.cat("Courses") },
+          { amount: "60", categoryId: u.cat("Loisirs") },
+        ],
+      });
+      let got = await u.api.transaction.get({ id: tx.id });
+      expect(got.splits.map((s) => s.amount)).toEqual([-100n, -6000n]);
+      await u.api.transaction.update({ id: tx.id, ...base, amount: "61", categoryId: null });
+      got = await u.api.transaction.get({ id: tx.id });
+      expect(got.splits.map((s) => [s.categoryId, s.amount])).toEqual([[null, -6100n]]);
+    });
+
+    it("refuse un montant trop faible pour garder chaque ventilation", async () => {
+      const { u, base, tx } = await splitTx();
+      await expect(
+        u.api.transaction.update({ id: tx.id, ...base, amount: "0,01" }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringMatching(/ventilation/),
+      });
+      expect((await u.api.transaction.get({ id: tx.id })).amount).toBe(-6000n);
+    });
+  });
+
+  describe("transferts dans transaction.list", () => {
+    it("sans filtre de compte : une seule entrée par transfert, la jambe sortante, avec le compte d'arrivée", async () => {
+      const u = await newUser();
+      const { cc, la } = await freshAccounts(u);
+      const t = await u.api.transaction.transfer({
+        fromAccountId: cc,
+        toAccountId: la,
+        amount: "100",
+        date: "2026-01-06",
+      });
+      const all = (await u.api.transaction.list({})).items;
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatchObject({
+        transferId: t.transferId,
+        accountId: cc,
+        amount: -10000n,
+        counterpartAccountId: la,
+        counterpartAccountName: "Livret A",
+        transferDirection: "out",
+      });
+      const onLivret = (await u.api.transaction.list({ accountId: la })).items;
+      expect(onLivret).toHaveLength(1);
+      expect(onLivret[0]).toMatchObject({
+        accountId: la,
+        amount: 10000n,
+        counterpartAccountId: cc,
+        counterpartAccountName: "Courant",
+        transferDirection: "in",
+      });
+      // La pagination compte une entrée par transfert.
+      const page = await u.api.transaction.list({ limit: 1 });
+      expect(page.hasMore).toBe(false);
+      expect((await u.api.stats.month({ month: "2026-01" })).expense).toBe(0n);
+    });
+  });
+
+  describe("transaction.get", () => {
+    it("renvoie la transaction avec ses ventilations ; 404 pour un autre utilisateur ou après suppression", async () => {
+      const u = await newUser();
+      const other = await newUser();
+      const { cc } = await freshAccounts(u);
+      const tx = await u.api.transaction.create({
+        type: "expense",
+        accountId: cc,
+        amount: "12,34",
+        date: "2026-01-05",
+        label: "Pharmacie",
+        categoryId: u.cat("Santé"),
+      });
+      const got = await u.api.transaction.get({ id: tx.id });
+      expect(got).toMatchObject({ id: tx.id, amount: -1234n, counterpartAccountId: null });
+      expect(got.splits).toHaveLength(1);
+      await expect(other.api.transaction.get({ id: tx.id })).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await u.api.transaction.delete({ id: tx.id });
+      await expect(u.api.transaction.get({ id: tx.id })).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    });
+  });
+
+  describe("category.recent", () => {
+    it("classe les catégories par usage récent, par nature, sans archivées ni données d'un autre", async () => {
+      const u = await newUser();
+      const other = await newUser();
+      const { cc } = await freshAccounts(u);
+      const spend = (label: string, cat: string, date: string) =>
+        u.api.transaction.create({
+          type: "expense",
+          accountId: cc,
+          amount: "5",
+          date,
+          label,
+          categoryId: u.cat(cat),
+        });
+      await spend("Pain", "Courses", "2026-01-02");
+      await spend("Lait", "Courses", "2026-01-03");
+      await spend("Ciné", "Loisirs", "2026-01-04");
+      await spend("Bus", "Transport", "2026-01-01");
+      await spend("Train", "Transport", "2026-01-05");
+      await u.api.transaction.create({
+        type: "income",
+        accountId: cc,
+        amount: "1000",
+        date: "2026-01-05",
+        label: "Salaire",
+        categoryId: u.cat("Salaire"),
+      });
+      const recent = await u.api.category.recent({ kind: "expense" });
+      // Égalité Courses / Transport (2 usages) : Transport utilisée le plus récemment.
+      expect(recent.map((c) => [c.name, c.uses])).toEqual([
+        ["Transport", 2],
+        ["Courses", 2],
+        ["Loisirs", 1],
+      ]);
+      expect(
+        (await u.api.category.recent({ kind: "expense", limit: 1 })).map((c) => c.name),
+      ).toEqual(["Transport"]);
+      expect((await u.api.category.recent({ kind: "income" })).map((c) => c.name)).toEqual([
+        "Salaire",
+      ]);
+      expect(await other.api.category.recent({ kind: "expense" })).toEqual([]);
+      await u.api.category.archive({ id: u.cat("Loisirs") });
+      expect((await u.api.category.recent({ kind: "expense" })).map((c) => c.name)).not.toContain(
+        "Loisirs",
+      );
+    });
+  });
+
+  describe("transaction.update : modification concurrente", () => {
+    it("CONFLICT si expectedUpdatedAt ne correspond plus ; accepté s'il est à jour ou absent", async () => {
+      const u = await newUser();
+      const { cc } = await freshAccounts(u);
+      const base = { type: "expense" as const, accountId: cc, date: "2026-01-05", label: "Pain" };
+      const tx = await u.api.transaction.create({ ...base, amount: "2" });
+      const seen = (await u.api.transaction.get({ id: tx.id })).updatedAt;
+      const first = await u.api.transaction.update({
+        id: tx.id,
+        ...base,
+        amount: "3",
+        expectedUpdatedAt: seen,
+      });
+      expect(first.updatedAt.getTime()).not.toBe(seen.getTime());
+      await expect(
+        u.api.transaction.update({ id: tx.id, ...base, amount: "4", expectedUpdatedAt: seen }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: "Cette transaction a été modifiée ailleurs, recharge-la.",
+      });
+      expect((await u.api.transaction.get({ id: tx.id })).amount).toBe(-300n);
+      await expect(
+        u.api.transaction.update({
+          id: tx.id,
+          ...base,
+          amount: "4",
+          expectedUpdatedAt: first.updatedAt.toISOString(),
+        }),
+      ).resolves.toMatchObject({ amount: -400n });
+      await expect(
+        u.api.transaction.update({ id: tx.id, ...base, amount: "5" }),
+      ).resolves.toMatchObject({ amount: -500n });
+    });
+
+    it("deux modifications simultanées avec la même version : une seule passe", async () => {
+      const u = await newUser();
+      const { cc } = await freshAccounts(u);
+      const base = { type: "expense" as const, accountId: cc, date: "2026-01-05", label: "Pain" };
+      const tx = await u.api.transaction.create({ ...base, amount: "2" });
+      const results = await Promise.allSettled(
+        ["3", "4"].map((amount) =>
+          u.api.transaction.update({ id: tx.id, ...base, amount, expectedUpdatedAt: tx.updatedAt }),
+        ),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    });
   });
 });

@@ -47,11 +47,15 @@ export function TransactionRow({
 
   let subtitle: string;
   if (isTransfer) {
-    // La jambe négative part du compte courant vers la contrepartie.
+    // Une seule entrée par transfert sans filtre de compte (jambe sortante, filtrée par l'API) ;
+    // le sens est vu depuis `accountId`, la contrepartie est nommée par l'API.
+    const other = tx.counterpartAccountName ?? accountName(tx.counterpartAccountId);
+    const self = accountName(tx.accountId);
+    // Toujours dans le sens de l'argent : source → destination.
     subtitle =
-      tx.amount < 0n
-        ? `${accountName(tx.accountId)} → ${accountName(tx.counterpartAccountId)}`
-        : `${accountName(tx.counterpartAccountId)} → ${accountName(tx.accountId)}`;
+      tx.transferDirection === "in"
+        ? `Transfert · ${other} → ${self}`
+        : `Transfert · ${self} → ${other}`;
   } else if (isAdjustment) {
     subtitle = `Ajustement · ${accountName(tx.accountId)}`;
   } else {

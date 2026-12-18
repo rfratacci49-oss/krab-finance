@@ -14,6 +14,7 @@ import {
   createTransfer,
   deleteTransaction,
   duplicateTransaction,
+  getTransaction,
   listTransactions,
   restoreTransaction,
   updateTransaction,
@@ -24,6 +25,9 @@ export const transactionRouter = router({
   list: protectedProcedure
     .input(transactionListInput)
     .query(({ ctx, input }) => listTransactions(ctx.db, ctx.userId, input)),
+  get: protectedProcedure
+    .input(idInput)
+    .query(({ ctx, input }) => getTransaction(ctx.db, ctx.userId, input.id)),
   create: protectedProcedure
     .input(transactionCreateInput)
     .mutation(({ ctx, input }) => createTransaction(ctx.db, ctx.userId, input)),

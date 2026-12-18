@@ -190,8 +190,11 @@ function subtitle(
 ) {
   const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name;
   if (tx.type === "transfer") {
-    const other = accountName(tx.counterpartAccountId);
-    return other ? `Transfert ${tx.amount < 0n ? "vers" : "depuis"} ${other}` : "Transfert";
+    // Une seule entrée par transfert (jambe sortante sans filtre de compte) : sens et compte
+    // opposé viennent de l'API.
+    const other = tx.counterpartAccountName ?? accountName(tx.counterpartAccountId);
+    if (!other) return TYPE_LABELS.transfer;
+    return `Transfert ${tx.transferDirection === "in" ? "depuis" : "vers"} ${other}`;
   }
   if (tx.type === "adjustment") return TYPE_LABELS.adjustment;
   if (tx.splits.length > 1) return `Ventilée sur ${tx.splits.length} catégories`;

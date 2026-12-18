@@ -107,14 +107,18 @@ export function DashboardView() {
         />
       ) : null}
 
-      {stats.error ? <QueryError error={stats.error} what="les statistiques" /> : null}
-
       <section
         className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-4", noAccounts && "mt-6")}
         aria-label="Indicateurs du mois"
       >
         {netWorth.isPending ? (
           <Skeleton className="h-28" />
+        ) : netWorth.error ? (
+          <QueryError
+            error={netWorth.error}
+            what="le patrimoine"
+            onRetry={() => netWorth.refetch()}
+          />
         ) : (
           <Stat
             label="Patrimoine total"
@@ -122,7 +126,14 @@ export function DashboardView() {
             hint="Aujourd'hui, tous comptes inclus"
           />
         )}
-        {s ? (
+        {stats.error ? (
+          <QueryError
+            className="sm:col-span-1 lg:col-span-3"
+            error={stats.error}
+            what="les statistiques du mois"
+            onRetry={() => stats.refetch()}
+          />
+        ) : s ? (
           <>
             <Stat label="Revenus du mois" value={money(s.income)} tone="income" />
             <Stat
@@ -161,6 +172,8 @@ export function DashboardView() {
         >
           {budget.isPending ? (
             <Skeleton className="h-32" />
+          ) : budget.error ? (
+            <QueryError error={budget.error} what="le budget" onRetry={() => budget.refetch()} />
           ) : !b ? (
             <div className="flex flex-col items-start gap-2 text-sm text-fg-muted">
               <p>Aucun budget pour ce mois.</p>
@@ -221,7 +234,13 @@ export function DashboardView() {
         </Panel>
 
         <Panel title="Dépenses par catégorie" className="lg:col-span-2">
-          {!s ? (
+          {stats.error ? (
+            <QueryError
+              error={stats.error}
+              what="les dépenses par catégorie"
+              onRetry={() => stats.refetch()}
+            />
+          ) : !s ? (
             <Skeleton className="h-64" />
           ) : s.byCategory.length === 0 ? (
             muted("Aucune dépense ce mois-ci.")
@@ -275,6 +294,12 @@ export function DashboardView() {
         <Panel title="Prévu et réel par enveloppe">
           {budget.isPending ? (
             <Skeleton className="h-64" />
+          ) : budget.error ? (
+            <QueryError
+              error={budget.error}
+              what="les enveloppes"
+              onRetry={() => budget.refetch()}
+            />
           ) : !b || b.lines.filter((l) => l.group !== "income").length === 0 ? (
             muted("Aucune enveloppe de dépense pour ce mois.")
           ) : (
@@ -289,7 +314,11 @@ export function DashboardView() {
           {evolution.isPending ? (
             <Skeleton className="h-64" />
           ) : evolution.error ? (
-            <QueryError error={evolution.error} what="l'évolution" />
+            <QueryError
+              error={evolution.error}
+              what="l'évolution"
+              onRetry={() => evolution.refetch()}
+            />
           ) : (
             <MonthlyLineChart
               label="Évolution mensuelle des revenus, dépenses et de l'épargne"
@@ -308,14 +337,20 @@ export function DashboardView() {
         <Panel title="Évolution du patrimoine">
           {evolution.isPending ? (
             <Skeleton className="h-64" />
-          ) : evolution.data ? (
+          ) : evolution.error ? (
+            <QueryError
+              error={evolution.error}
+              what="l'évolution du patrimoine"
+              onRetry={() => evolution.refetch()}
+            />
+          ) : (
             <MonthlyLineChart
               label="Patrimoine en fin de mois sur 12 mois"
               data={evolution.data}
               series={[{ key: "netWorth", label: "Patrimoine", color: CHART_COLORS.primary }]}
               height={220}
             />
-          ) : null}
+          )}
         </Panel>
         <Panel
           title="Soldes par compte"
@@ -327,7 +362,13 @@ export function DashboardView() {
         >
           {accounts.isPending ? (
             <Skeleton className="h-40" />
-          ) : accounts.data?.length ? (
+          ) : accounts.error ? (
+            <QueryError
+              error={accounts.error}
+              what="les soldes des comptes"
+              onRetry={() => accounts.refetch()}
+            />
+          ) : accounts.data.length ? (
             <AccountBalancesChart
               data={accounts.data.map((a) => ({
                 name: a.name,
@@ -352,6 +393,12 @@ export function DashboardView() {
         </div>
         {projects.isPending ? (
           <Skeleton className="h-24" />
+        ) : projects.error ? (
+          <QueryError
+            error={projects.error}
+            what="les projets"
+            onRetry={() => projects.refetch()}
+          />
         ) : activeProjects.length === 0 ? (
           <Card className="text-sm text-fg-muted">
             Aucun projet en cours.{" "}

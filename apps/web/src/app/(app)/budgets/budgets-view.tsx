@@ -20,6 +20,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { FormReferences } from "@/components/form-references";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { QueryError } from "@/components/query-error";
 import { categoryOptions } from "@/lib/categories";
@@ -109,7 +110,7 @@ export function BudgetsView() {
           <Skeleton className="h-48" />
         </div>
       ) : budget.error ? (
-        <QueryError error={budget.error} what="le budget" />
+        <QueryError error={budget.error} what="le budget" onRetry={() => budget.refetch()} />
       ) : !budget.data ? (
         <EmptyState
           title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}
@@ -196,13 +197,15 @@ export function BudgetsView() {
         description={formatMonth(month)}
       >
         {editing ? (
-          <LineForm
-            key={editing === "new" ? "new" : editing.id}
-            month={month}
-            line={editing === "new" ? null : editing}
-            categories={categories.data ?? []}
-            onDone={() => setEditing(null)}
-          />
+          <FormReferences queries={[categories]} what="les catégories">
+            <LineForm
+              key={editing === "new" ? "new" : editing.id}
+              month={month}
+              line={editing === "new" ? null : editing}
+              categories={categories.data ?? []}
+              onDone={() => setEditing(null)}
+            />
+          </FormReferences>
         ) : null}
       </Sheet>
       <Sheet

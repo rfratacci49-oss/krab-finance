@@ -204,9 +204,14 @@ export const transaction = pgTable(
   {
     id: id(),
     userId: owner(),
+    /**
+     * NO ACTION (contrôle en fin d'instruction) : la suppression de l'utilisateur (RGPD) efface
+     * comptes et transactions dans la même cascade, mais un DELETE isolé d'un compte utilisé
+     * reste refusé. RESTRICT bloquait la cascade ; CASCADE aurait effacé des transactions en silence.
+     */
     accountId: uuid()
       .notNull()
-      .references(() => account.id, { onDelete: "restrict" }),
+      .references(() => account.id, { onDelete: "no action" }),
     type: transactionType().notNull(),
     /** Signé : négatif = sortie du compte, positif = entrée. */
     amount: money().notNull(),
@@ -252,7 +257,8 @@ export const transactionSplit = pgTable(
       .notNull()
       .references(() => transaction.id, { onDelete: "cascade" }),
     amount: money().notNull(),
-    categoryId: uuid().references(() => category.id, { onDelete: "restrict" }),
+    /** NO ACTION, même raisonnement que `transaction.accountId`. */
+    categoryId: uuid().references(() => category.id, { onDelete: "no action" }),
     projectId: uuid().references(() => project.id, { onDelete: "set null" }),
     projectCategoryId: uuid().references(() => projectCategory.id, { onDelete: "set null" }),
     budgetLineId: uuid().references(() => budgetLine.id, { onDelete: "set null" }),

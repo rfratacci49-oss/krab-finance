@@ -1,3 +1,9 @@
+/** Code tRPC logique d'une erreur d'API (`CONFLICT`, `NOT_FOUND`…), ou `undefined`. */
+export function errorCode(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  return (error as Error & { data?: { code?: string } | null }).data?.code ?? undefined;
+}
+
 /** Message d'erreur compréhensible en français à partir d'une erreur d'API. */
 export function errorMessage(error: unknown, fallback = "Une erreur est survenue. Réessaie.") {
   // Erreur tRPC (TRPCClientError) : `data.code` porte le code HTTP logique.

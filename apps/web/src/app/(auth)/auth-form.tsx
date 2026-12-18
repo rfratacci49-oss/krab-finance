@@ -5,7 +5,18 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { signIn, signUp } from "@/lib/auth-client";
 
-export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
+/** Message d'erreur selon le mode et le statut HTTP renvoyé par Better Auth. */
+function authErrorMessage(mode: "signin" | "signup", status: number) {
+  // Limitation de débit (par email pour la connexion, par IP sinon), en-tête Retry-After.
+  if (status === 429) return "Trop de tentatives, réessaie dans quelques minutes.";
+  if (status === 0 || status >= 500)
+    return "Impossible de joindre le serveur pour le moment. Réessaie dans un instant.";
+  return mode === "signin"
+    ? "Email ou mot de passe incorrect."
+    : "L'inscription a échoué. Vérifie l'email et le mot de passe (12 caractères minimum), puis réessaie.";
+}
+
+export function AuthForm({ mode, notice }: { mode: "signin" | "signup"; notice?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,11 +33,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
         : await signIn.email({ email, password });
     setLoading(false);
     if (result.error) {
-      setError(
-        mode === "signin"
-          ? "Email ou mot de passe incorrect."
-          : "L'inscription a échoué. Vérifie l'email et le mot de passe (12 caractères minimum), puis réessaie.",
-      );
+      setError(authErrorMessage(mode, result.error.status));
       return;
     }
     // Rechargement complet : garantit une session à jour dans tout le client.
@@ -38,6 +45,11 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
       <h1 className="text-xl font-semibold">
         {mode === "signin" ? "Connexion" : "Créer un compte"}
       </h1>
+      {notice && !error ? (
+        <p className="mt-4 rounded-lg bg-surface-muted p-3 text-sm" role="status">
+          {notice}
+        </p>
+      ) : null}
       <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-4" noValidate>
         {mode === "signup" ? (
           <TextField label="Prénom" name="name" autoComplete="given-name" required />

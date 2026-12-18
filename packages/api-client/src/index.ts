@@ -32,6 +32,8 @@ export function createApiClient({
     httpBatchLink({
       url: `${apiUrl}/trpc`,
       transformer: superjson,
+      // L'API refuse les lots de plus de 20 appels (maxBatchSize).
+      maxItems: 20,
       headers,
       fetch: (input, init) => fetch(input, { ...init, credentials }),
     }),

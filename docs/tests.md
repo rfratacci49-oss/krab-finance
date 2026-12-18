@@ -32,9 +32,9 @@ pnpm --filter @krab/e2e e2e      # projets Playwright « web » et « mobile »
 - Un bug financier commence par un test qui échoue.
 - Interdit : désactiver un test pour faire passer la CI.
 
-## État actuel (phase 4)
+## État actuel (phase 5)
 
-86 tests unitaires et d'intégration (domain 49, validation 5, db 7, api 25) et 16 tests e2e Playwright (11 Web, 5 mobile sur l'aperçu web de l'app Expo, écran Pixel 7), tous verts.
+231 tests unitaires et d'intégration (api 65, mobile 96, domain 52, validation 11, db 7) et 16 tests e2e Playwright (11 Web, 5 mobile sur l'aperçu web de l'app Expo, écran Pixel 7), tous verts. Détail : `docs/reports/rapport-tests-2026-12-18.md`.
 
 Les 18 scénarios financiers de `apps/api/src/finance.test.ts` vérifient sur une vraie base : soldes, statistiques, transferts, remboursements, budgets (dont sous-catégories et épargne par livret, sans double comptage), report, projets hors budget mensuel, bornes de dates, isolation entre utilisateurs et 20 écritures simultanées.
 

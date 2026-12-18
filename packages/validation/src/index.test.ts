@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { accountCreateInput, moneyInput, positiveMoneyInput } from "./index";
+import {
+  MAX_AMOUNT_CENTS,
+  accountCreateInput,
+  categoryRecentInput,
+  moneyInput,
+  positiveMoneyInput,
+  transactionListInput,
+  transactionUpdateInput,
+} from "./index";
 
 describe("moneyInput", () => {
   it("convertit la saisie en centimes", () => {
@@ -10,6 +18,28 @@ describe("moneyInput", () => {
   });
   it("rejette zéro quand un montant positif est requis", () => {
     expect(positiveMoneyInput.safeParse("0").success).toBe(false);
+  });
+  it("plafonne les montants à 999 999 999,99 € (texte et bigint, dans les deux sens)", () => {
+    expect(moneyInput.parse("999 999 999,99")).toBe(MAX_AMOUNT_CENTS);
+    expect(moneyInput.parse(-MAX_AMOUNT_CENTS)).toBe(-MAX_AMOUNT_CENTS);
+    expect(moneyInput.safeParse("1 000 000 000").success).toBe(false);
+    expect(moneyInput.safeParse(MAX_AMOUNT_CENTS + 1n).success).toBe(false);
+    expect(moneyInput.safeParse(-MAX_AMOUNT_CENTS - 1n).success).toBe(false);
+    expect(moneyInput.safeParse(2n ** 70n).success).toBe(false);
+  });
+  it("refuse un texte de montant trop long sans l'analyser", () => {
+    expect(moneyInput.safeParse("1".repeat(33)).success).toBe(false);
+    expect(moneyInput.safeParse("9".repeat(4_000_000)).success).toBe(false);
+  });
+});
+
+describe("transactionListInput", () => {
+  it("borne offset et types", () => {
+    expect(transactionListInput.safeParse({ offset: 100_000 }).success).toBe(true);
+    expect(transactionListInput.safeParse({ offset: 100_001 }).success).toBe(false);
+    expect(
+      transactionListInput.safeParse({ types: Array.from({ length: 6 }, () => "expense") }).success,
+    ).toBe(false);
   });
 });
 
@@ -29,5 +59,40 @@ describe("accountCreateInput", () => {
       accountCreateInput.safeParse({ name: "", type: "checking", openingDate: "2026-01-01" })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("transactionUpdateInput.expectedUpdatedAt", () => {
+  const base = {
+    id: "0190a000-0000-7000-8000-000000000001",
+    type: "expense",
+    accountId: "0190a000-0000-7000-8000-000000000002",
+    amount: "10",
+    date: "2026-01-05",
+    label: "Pain",
+  };
+  it("accepte une Date ou une chaîne ISO avec fuseau", () => {
+    const d = new Date("2026-01-05T10:00:00.123Z");
+    expect(
+      transactionUpdateInput.parse({ ...base, expectedUpdatedAt: d }).expectedUpdatedAt,
+    ).toEqual(d);
+    expect(
+      transactionUpdateInput.parse({ ...base, expectedUpdatedAt: "2026-01-05T10:00:00.123Z" })
+        .expectedUpdatedAt,
+    ).toEqual(d);
+  });
+  it("reste facultatif et refuse un horodatage invalide", () => {
+    expect(transactionUpdateInput.parse(base).expectedUpdatedAt).toBeUndefined();
+    expect(transactionUpdateInput.safeParse({ ...base, expectedUpdatedAt: "hier" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("categoryRecentInput", () => {
+  it("limite à 6 par défaut et 20 au plus", () => {
+    expect(categoryRecentInput.parse({ kind: "expense" }).limit).toBe(6);
+    expect(categoryRecentInput.safeParse({ kind: "expense", limit: 21 }).success).toBe(false);
+    expect(categoryRecentInput.safeParse({ kind: "transfer" }).success).toBe(false);
   });
 });

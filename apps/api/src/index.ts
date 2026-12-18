@@ -5,7 +5,7 @@ import { createAuth } from "./auth";
 import { loadEnv } from "./env";
 
 const env = loadEnv();
-const { db } = createDb(env.DATABASE_URL);
+const { db } = createDb(env.DATABASE_URL, { statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS });
 const auth = createAuth(db, env);
 const app = createApp({ db, auth, env });
 

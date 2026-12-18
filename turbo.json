@@ -22,6 +22,8 @@
     "BETTER_AUTH_URL",
     "TRUSTED_ORIGINS",
     "API_PORT",
+    "TRUSTED_PROXIES",
+    "DB_STATEMENT_TIMEOUT_MS",
     "NODE_ENV",
     "CI"
   ]

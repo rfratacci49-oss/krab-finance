@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type KeypadKey, centsToInput, checkAmount, inputToCents, pressKey } from "@/amount";
-import { categoryPath, categoryTree, rankRecentCategories } from "@/categories";
+import { categoryPath, categoryTree } from "@/categories";
 import { Button } from "@/components/Button";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { Chip } from "@/components/Chip";
@@ -72,9 +72,6 @@ export default function QuickAdd() {
 
   const accounts = useQuery(trpc.account.list.queryOptions());
   const categories = useQuery(trpc.category.list.queryOptions());
-  const recentTx = useQuery(
-    trpc.transaction.list.queryOptions({ limit: 100, types: ["expense", "income", "refund"] }),
-  );
 
   const [amount, setAmount] = useState("");
   const [type, setType] = useState<Kind>("expense");
@@ -115,10 +112,9 @@ export default function QuickAdd() {
   const category = categoryList.find((x) => x.id === categoryId) ?? null;
 
   const tree = useMemo(() => categoryTree(categoryList, type), [categoryList, type]);
-  const recent = useMemo(
-    () => rankRecentCategories(categoryList, recentTx.data?.items ?? [], type),
-    [categoryList, recentTx.data, type],
-  );
+  // Catégories les plus utilisées récemment, calculées par l'API (une requête par nature).
+  const recentCategories = useQuery(trpc.category.recent.queryOptions({ kind: type, limit: 6 }));
+  const recent = useMemo<Category[]>(() => recentCategories.data ?? [], [recentCategories.data]);
 
   // Reste du budget de la catégorie après l'enregistrement (parcours P1).
   const savedBudget = useQuery({
@@ -242,11 +238,12 @@ export default function QuickAdd() {
     );
   }
 
-  const refreshing = accounts.isRefetching || categories.isRefetching || recentTx.isRefetching;
+  const refreshing =
+    accounts.isRefetching || categories.isRefetching || recentCategories.isRefetching;
   const refresh = () => {
     void accounts.refetch();
     void categories.refetch();
-    void recentTx.refetch();
+    void recentCategories.refetch();
   };
 
   if (accounts.isPending || categories.isPending) {

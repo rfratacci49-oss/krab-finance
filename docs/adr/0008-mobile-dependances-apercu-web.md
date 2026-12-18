@@ -1,6 +1,6 @@
 # 0008 — Mobile : styles natifs, biométrie et aperçu web pour les tests
 
-**Statut** : Proposé (à valider par Le Krab) · **Date** : 2026-12-18
+**Statut** : Accepté (validé par Le Krab le 18/12/2026) · **Date** : 2026-12-18
 
 ## Contexte
 

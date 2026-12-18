@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc",
     "test": "vitest run",
-    "seed:demo": "tsx --env-file-if-exists=../../.env src/seed-demo.ts"
+    "seed:demo": "tsx --env-file-if-exists=../../.env src/seed-demo.ts",
+    "purge": "tsx --env-file-if-exists=../../.env src/purge.ts"
   },
   "dependencies": {
     "@better-auth/expo": "1.7.30",
