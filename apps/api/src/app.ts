@@ -95,6 +95,7 @@ export function createApp({
       credentials: true,
       allowHeaders: ["Content-Type", "Authorization"],
       allowMethods: ["GET", "POST", "OPTIONS"],
+      exposeHeaders: ["Retry-After"],
     }),
   );
 
@@ -137,7 +138,9 @@ export function createApp({
       ),
   });
   app.use("/trpc/*", (c, next) =>
-    c.req.path === "/trpc/bankImport.preview" ? limitImportPreview(c, next) : limitBody(c, next),
+    c.req.path.slice("/trpc/".length).split(",").includes("bankImport.preview")
+      ? limitImportPreview(c, next)
+      : limitBody(c, next),
   );
   app.use("/api/auth/*", limitBody);
 

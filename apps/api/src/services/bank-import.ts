@@ -9,7 +9,6 @@
  * - Import : une transaction SQL par lot ; chaque ligne devient une opération `source = import`
  *   portant son empreinte (`import_hash`, unique par compte), ou valide l'échéance prévue choisie.
  */
-import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNull, lte, ne, or, schema } from "@krab/db";
 import { abs, labelSignature } from "@krab/domain";
 import {
@@ -37,9 +36,12 @@ export const PLANNED_WINDOW_DAYS = 5;
 /** Écart toléré avec le montant prévu d'une échéance (factures variables : 10 %). */
 const PLANNED_TOLERANCE_PERCENT = 10n;
 
-/** Empreinte d'une ligne pour un compte : la clé du client seule ne suffit pas (même relevé, autre compte). */
+/**
+ * Empreinte stockée d'une ligne : compte + clé (déjà un SHA-256 calculé par le client). Le compte
+ * en fait partie : le même relevé importé sur un autre compte n'est pas pris pour un doublon.
+ */
 export function importHash(accountId: string, key: string): string {
-  return createHash("sha256").update(`${accountId}\u0000${key}`).digest("hex");
+  return `${accountId}:${key}`;
 }
 
 const DAY = 86_400_000;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTRPC } from "@krab/api-client";
+import { useTRPC, useTRPCClient } from "@krab/api-client";
 import {
   type BankRow,
   type ColumnMapping,
@@ -9,29 +9,44 @@ import {
   importKeys,
   parseCsv,
 } from "@krab/domain";
-import { Button, Card, ProgressBar, SelectField, cn } from "@krab/ui-web";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CircleCheck, FileUp, RotateCcw } from "lucide-react";
+import { Button, Card, ConfirmDialog, ProgressBar, SelectField, cn } from "@krab/ui-web";
+import { IMPORT_BATCH_MAX, IMPORT_PREVIEW_MAX } from "@krab/validation";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, CircleCheck, FileUp, Info, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  type DragEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FormReferences } from "@/components/form-references";
 import { ColumnsStep, type CsvTable } from "@/components/import-columns";
 import {
+  FIRST_PAGE,
+  MORE,
   type ReviewRow,
   ReviewTable,
+  counterpartFieldId,
+  importRecap,
   isSelected,
   missingCounterpart,
 } from "@/components/import-review";
 import { categoryOptions } from "@/lib/categories";
 import { errorMessage } from "@/lib/errors";
-import type { Account, Category } from "@/lib/types";
+import { formatDate, formatMonth } from "@/lib/format";
+import type { Account, Category, Outputs } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 import { PageHeader } from "../../page-header";
 
 /** Taille maximale du fichier lu (5 Mo). */
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-/** Lignes par appel à l'API (borne côté serveur). */
-const BATCH = 200;
+/** Attente par défaut après un refus pour trop de requêtes (Retry-After illisible). */
+const DEFAULT_RETRY_MS = 10_000;
 
 type Step = "file" | "columns" | "review" | "done";
 const STEPS: { id: Exclude<Step, "done">; label: string }[] = [
@@ -42,8 +57,25 @@ const STEPS: { id: Exclude<Step, "done">; label: string }[] = [
 
 interface Source {
   fileName: string;
+  /** Tableau lu une seule fois à l'ouverture du fichier (jamais relu ensuite). */
   table: CsvTable;
   guessed: ColumnMapping | null;
+}
+
+type PreviewInput = { key: string; date: string; amount: bigint; label: string };
+type PreviewResult = Outputs["bankImport"]["preview"][number];
+
+/** Aperçu en cours : reprise au lot échoué. */
+interface PreviewJob {
+  id: number;
+  accountId: string;
+  input: PreviewInput[];
+  batches: PreviewInput[][];
+  results: PreviewResult[];
+  next: number;
+  /** Opérations déjà rapprochées par un lot précédent (rapprochement un pour un). */
+  seen: Set<string>;
+  lines: number[];
 }
 
 type CommitRow = {
@@ -57,14 +89,30 @@ type CommitRow = {
   plannedId?: string | null;
 };
 
-interface ImportRun {
-  batches: CommitRow[][];
-  /** Lots déjà enregistrés (on reprend au suivant en cas d'erreur). */
-  done: number;
+interface Totals {
   created: number;
   confirmed: number;
   skipped: number;
-  error: unknown;
+  /** Date de la dernière opération enregistrée (lien vers son mois). */
+  lastDate: string | null;
+}
+
+/** Échec d'un appel : message affiché et attente imposée avant de réessayer (429). */
+interface Failure {
+  id: number;
+  message: string;
+  delayMs: number;
+}
+
+interface ImportRun extends Totals {
+  batches: CommitRow[][];
+  /** Lots déjà enregistrés (on reprend au suivant en cas d'erreur). */
+  done: number;
+  /** Clés des lignes dont l'échéance a été validée entre-temps (ni créées ni validées). */
+  conflicts: string[];
+  /** Doublons probables laissés de côté. */
+  duplicatesLeft: number;
+  failure: Failure | null;
   running: boolean;
 }
 
@@ -73,6 +121,57 @@ const chunk = <T,>(items: readonly T[], size: number) =>
     items.slice(i * size, (i + 1) * size),
   );
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+const maxDate = (a: string | null, b: string) => (a && a > b ? a : b);
+
+/** Empreinte SHA-256 hexadécimale (64 caractères minuscules) : la clé brute n'est jamais envoyée. */
+async function sha256Hex(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Un même rapprochement ne sert qu'une fois sur tout le relevé : les suivants redeviennent « new ». */
+function dedupeMatches(results: readonly PreviewResult[], seen: Set<string>): PreviewResult[] {
+  return results.map((r) => {
+    if (!r.match) return r;
+    if (seen.has(r.match.id)) return { ...r, status: "new", match: null };
+    seen.add(r.match.id);
+    return r;
+  });
+}
+
+/** Attente demandée par l'API après un refus pour trop de requêtes ; null sinon. */
+function retryDelay(error: unknown): number | null {
+  if (!(error instanceof Error)) return null;
+  const e = error as Error & {
+    data?: { code?: string } | null;
+    meta?: { response?: Response };
+  };
+  const response = e.meta?.response;
+  if (e.data?.code !== "TOO_MANY_REQUESTS" && response?.status !== 429) return null;
+  // L'en-tête n'est lisible que s'il est exposé (CORS) : sinon, attente par défaut.
+  const seconds = Number(response?.headers?.get("retry-after"));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 300) * 1000 : DEFAULT_RETRY_MS;
+}
+
+let failureId = 0;
+function toFailure(error: unknown, fallback: string, describe = (m: string) => m): Failure {
+  const delay = retryDelay(error);
+  return {
+    id: ++failureId,
+    message:
+      delay !== null
+        ? "Trop de requêtes : patiente quelques secondes avant de réessayer."
+        : describe(errorMessage(error, fallback)),
+    delayMs: delay ?? 0,
+  };
+}
+
+/** « Ligne 3 du lot : … » → « « CB BOULANGERIE » du 5 nov. 2026 : … » */
+const describeBatchError = (batch: readonly CommitRow[]) => (message: string) => {
+  const m = /^Ligne (\d+) du lot : ([\s\S]*)$/.exec(message);
+  const row = m ? batch[Number(m[1]) - 1] : undefined;
+  return row ? `« ${row.label} » du ${formatDate(row.date)} : ${m![2]}` : message;
+};
 
 /** UTF-8 strict, sinon Windows-1252 (exports des banques françaises) ; sans BOM. */
 function decode(buffer: ArrayBuffer) {
@@ -97,6 +196,7 @@ async function readStatement(file: File): Promise<Source | string> {
     return "Ce fichier n'est pas un CSV (c'est peut-être un classeur Excel ou un PDF). Exporte le relevé au format CSV.";
   }
   const text = decode(buffer);
+  // Lecture unique : le tableau est conservé tel quel pour les étapes suivantes.
   const table = parseCsv(text, detectDelimiter(text));
   if (table.filter((r) => r.filter((f) => f !== "").length >= 2).length < 2) {
     return "Aucun tableau lisible dans ce fichier. Vérifie qu'il s'agit bien d'un export CSV de ton relevé.";
@@ -140,30 +240,43 @@ function ImportFlow({
   accounts: readonly Account[];
   categories: readonly Category[];
 }) {
-  const trpc = useTRPC();
+  const trpcClient = useTRPCClient();
   const invalidate = useInvalidateFinance();
-  const preview = useMutation(trpc.bankImport.preview.mutationOptions());
-  const commit = useMutation(trpc.bankImport.commit.mutationOptions());
+  const router = useRouter();
+  const params = useSearchParams();
 
   const [step, setStep] = useState<Step>("file");
-  const [accountId, setAccountId] = useState(accounts.length === 1 ? accounts[0]!.id : "");
+  const [accountId, setAccountId] = useState(() => {
+    const requested = params.get("accountId");
+    if (requested && accounts.some((a) => a.id === requested)) return requested;
+    return accounts.length === 1 ? accounts[0]!.id : "";
+  });
   const [accountError, setAccountError] = useState<string>();
   const [source, setSource] = useState<Source | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [bankRows, setBankRows] = useState<BankRow[]>([]);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [previewProgress, setPreviewProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
-  const [previewError, setPreviewError] = useState<unknown>(null);
+  const [previewFailure, setPreviewFailure] = useState<Failure | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
+  /** L'utilisateur a modifié la vérification (type, catégorie, cases…). */
+  const [dirty, setDirty] = useState(false);
+  const [visible, setVisible] = useState(FIRST_PAGE);
+  const [showErrors, setShowErrors] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ index: number } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** Totaux d'un import interrompu par des échéances validées entre-temps. */
+  const [carried, setCarried] = useState<Totals | null>(null);
   const [run, setRun] = useState<ImportRun | null>(null);
+  const [confirmAction, setConfirm] = useState<"leave" | "back" | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Identifie l'analyse en cours : une analyse abandonnée (retour, autre fichier) est ignorée. */
   const previewRun = useRef(0);
+  const job = useRef<PreviewJob | null>(null);
 
   // À chaque étape, le focus va sur son titre (lecteurs d'écran, clavier).
   const firstRender = useRef(true);
@@ -175,9 +288,27 @@ function ImportFlow({
     headingRef.current?.focus();
   }, [step]);
 
+  // Après une tentative d'import incomplète : défilement et focus sur la première liste à remplir.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const field = document.getElementById(counterpartFieldId(focusRequest.index));
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }, [focusRequest]);
+
+  // Quitter la page pendant l'import (ou avec des choix non enregistrés) : demande du navigateur.
+  const guarded = !!run?.running || (step === "review" && dirty);
+  useEffect(() => {
+    if (!guarded) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [guarded]);
+
   const account = accounts.find((a) => a.id === accountId);
   const selected = useMemo(() => rows.filter(isSelected), [rows]);
   const missing = useMemo(() => rows.filter(missingCounterpart).length, [rows]);
+  const recap = useMemo(() => importRecap(rows), [rows]);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -219,116 +350,263 @@ function ImportFlow({
     setStep("columns");
   }
 
-  async function runPreview(extracted: BankRow[]) {
+  /** Tout le relevé en un appel (2 000 lignes au plus par appel au-delà). */
+  async function startPreview(extracted: BankRow[]) {
     const id = ++previewRun.current;
-    setBankRows(extracted);
-    setPreviewError(null);
-    const keys = importKeys(extracted);
+    setPreviewFailure(null);
+    setPreviewProgress({ done: 0, total: extracted.length });
+    let keys: string[];
+    try {
+      keys = await Promise.all(importKeys(extracted).map(sha256Hex));
+    } catch (e) {
+      if (previewRun.current === id) {
+        setPreviewProgress(null);
+        setPreviewFailure(toFailure(e, "Impossible de préparer les opérations. Réessaie."));
+      }
+      return;
+    }
+    if (previewRun.current !== id) return;
     const input = extracted.map((r, i) => ({
       key: keys[i]!,
       date: r.date,
       amount: r.amount,
       label: r.label,
     }));
-    const batches = chunk(input, BATCH);
-    setPreviewProgress({ done: 0, total: input.length });
-    const results: Awaited<ReturnType<typeof preview.mutateAsync>> = [];
+    job.current = {
+      id,
+      accountId,
+      input,
+      batches: chunk(input, IMPORT_PREVIEW_MAX),
+      results: [],
+      next: 0,
+      seen: new Set(),
+      lines: extracted.map((r) => r.line),
+    };
+    await continuePreview(job.current);
+  }
+
+  async function continuePreview(j: PreviewJob) {
+    setPreviewFailure(null);
+    setPreviewProgress({ done: j.results.length, total: j.input.length });
     try {
-      for (const batch of batches) {
-        const res = await preview.mutateAsync({ accountId, rows: batch });
-        if (previewRun.current !== id) return;
-        results.push(...res);
-        setPreviewProgress({ done: results.length, total: input.length });
+      while (j.next < j.batches.length) {
+        const res = await trpcClient.bankImport.preview.mutate({
+          accountId: j.accountId,
+          rows: j.batches[j.next]!,
+        });
+        if (previewRun.current !== j.id) return;
+        j.results.push(...dedupeMatches(res, j.seen));
+        j.next++;
+        setPreviewProgress({ done: j.results.length, total: j.input.length });
       }
     } catch (e) {
-      if (previewRun.current === id) {
-        setPreviewError(e);
+      if (previewRun.current === j.id) {
         setPreviewProgress(null);
+        setPreviewFailure(toFailure(e, "Impossible d'analyser les opérations. Réessaie."));
       }
       return;
     }
+    if (previewRun.current !== j.id) return;
+    showReview(j);
+  }
+
+  function retryPreview() {
+    const j = job.current;
+    if (!j) return;
+    j.id = ++previewRun.current;
+    void continuePreview(j);
+  }
+
+  function showReview(j: PreviewJob) {
     const usable = (kind: "expense" | "income", catId: string | null) =>
       !!catId && categoryOptions(categories, kind).some((o) => o.value === catId);
-    const byKey = new Map(results.map((r) => [r.key, r]));
+    const others = new Set(accounts.filter((a) => a.id !== j.accountId).map((a) => a.id));
+    const byKey = new Map(j.results.map((r) => [r.key, r]));
     setRows(
-      input.map((r, i) => {
+      j.input.map((r, i) => {
         const p = byKey.get(r.key);
         const status = p?.status ?? "new";
-        const kind = p?.suggestedKind ?? (r.amount < 0n ? "expense" : "income");
+        const counterpart = p?.suggestedCounterpartAccountId ?? "";
+        const fallback = r.amount < 0n ? "expense" : "income";
+        let kind = p?.suggestedKind ?? fallback;
+        if (kind === "transfer" && others.size === 0) kind = fallback;
         const catId = p?.suggestedCategoryId ?? null;
         return {
           ...r,
-          line: extracted[i]!.line,
+          line: j.lines[i]!,
           status,
           match: p?.match ?? null,
           checked: status === "new" || status === "planned",
           kind,
-          categoryId: usable(kind === "income" ? "income" : "expense", catId) ? catId! : "",
-          counterpartAccountId: "",
+          categoryId:
+            kind !== "transfer" && usable(kind === "income" ? "income" : "expense", catId)
+              ? catId!
+              : "",
+          counterpartAccountId: kind === "transfer" && others.has(counterpart) ? counterpart : "",
         };
       }),
     );
-    setPreviewProgress(null);
+    setDirty(false);
+    setVisible(FIRST_PAGE);
+    setShowErrors(false);
+    setNotice(null);
+    setCarried(null);
     setRun(null);
+    setPreviewProgress(null);
     setStep("review");
   }
 
-  const changeRows = useCallback(
-    (update: (rows: ReviewRow[]) => ReviewRow[]) => setRows(update),
-    [],
-  );
+  const changeRows = useCallback((update: (rows: ReviewRow[]) => ReviewRow[]) => {
+    setRows(update);
+    setDirty(true);
+  }, []);
 
   async function runImport(current: ImportRun) {
-    let state: ImportRun = { ...current, running: true, error: null };
+    let state: ImportRun = { ...current, running: true, failure: null };
     setRun(state);
     for (let i = state.done; i < state.batches.length; i++) {
+      const batch = state.batches[i]!;
       try {
-        const res = await commit.mutateAsync({ accountId, rows: state.batches[i]! });
+        const res = await trpcClient.bankImport.commit.mutate({ accountId, rows: batch });
+        const conflicts = new Set(res.conflicts);
         state = {
           ...state,
           done: i + 1,
           created: state.created + res.created,
           confirmed: state.confirmed + res.confirmed,
           skipped: state.skipped + res.skipped,
+          conflicts: [...state.conflicts, ...res.conflicts],
+          lastDate: batch
+            .filter((r) => !conflicts.has(r.key))
+            .reduce<string | null>((d, r) => maxDate(d, r.date), state.lastDate),
         };
         setRun(state);
       } catch (e) {
-        state = { ...state, running: false, error: e };
+        state = {
+          ...state,
+          running: false,
+          failure: toFailure(e, "L'import a échoué.", describeBatchError(batch)),
+        };
         setRun(state);
         // Les lots précédents sont enregistrés : soldes et listes à rafraîchir.
         if (state.done > 0) void invalidate();
         return;
       }
     }
-    setRun({ ...state, running: false });
     void invalidate();
+    if (state.conflicts.length) {
+      await reviewConflicts(state);
+      return;
+    }
+    setRun({ ...state, running: false });
     setStep("done");
   }
 
+  /**
+   * Échéances validées entre-temps (autre appareil, autre onglet) : leurs lignes reviennent à la
+   * vérification avec un nouvel aperçu (elles ressortent en doublon probable) ; les autres lignes
+   * envoyées sont marquées déjà importées.
+   */
+  async function reviewConflicts(state: ImportRun) {
+    const conflictKeys = new Set(state.conflicts);
+    const sent = state.batches.flat();
+    const sentKeys = new Set(sent.map((r) => r.key));
+    const input = sent
+      .filter((r) => conflictKeys.has(r.key))
+      .map(({ key, date, amount, label }) => ({ key, date, amount, label }));
+    let byKey: Map<string, PreviewResult> | null = null;
+    try {
+      const seen = new Set<string>();
+      const results: PreviewResult[] = [];
+      for (const batch of chunk(input, IMPORT_PREVIEW_MAX)) {
+        const res = await trpcClient.bankImport.preview.mutate({ accountId, rows: batch });
+        results.push(...dedupeMatches(res, seen));
+      }
+      byKey = new Map(results.map((r) => [r.key, r]));
+    } catch {
+      byKey = null;
+    }
+    setRows((rs) =>
+      rs.map((r) => {
+        if (!sentKeys.has(r.key)) return r;
+        if (!conflictKeys.has(r.key)) return { ...r, status: "imported", match: null };
+        const p = byKey?.get(r.key);
+        if (!p) return { ...r, status: "new", match: null, checked: false };
+        return {
+          ...r,
+          status: p.status,
+          match: p.match,
+          checked: p.status === "new" || p.status === "planned",
+        };
+      }),
+    );
+    const n = conflictKeys.size;
+    setCarried({
+      created: state.created,
+      confirmed: state.confirmed,
+      skipped: state.skipped,
+      lastDate: state.lastDate,
+    });
+    setRun(null);
+    setShowErrors(false);
+    setNotice(
+      `${plural(n, "échéance avait été validée", "échéances avaient été validées")} entre-temps : vérifie ${n > 1 ? "ces lignes" : "cette ligne"}.` +
+        (state.created || state.confirmed
+          ? ` Le reste est enregistré (${plural(state.created + state.confirmed, "opération", "opérations")}).`
+          : ""),
+    );
+  }
+
   function startImport() {
-    if (!selected.length || missing) return;
+    if (!selected.length) return;
+    const firstMissing = rows.findIndex(missingCounterpart);
+    if (firstMissing >= 0) {
+      setShowErrors(true);
+      setVisible((v) => Math.max(v, firstMissing + 1));
+      setFocusRequest({ index: firstMissing });
+      return;
+    }
+    setNotice(null);
     void runImport({
-      batches: chunk(selected.map(toCommitRow), BATCH),
+      batches: chunk(selected.map(toCommitRow), IMPORT_BATCH_MAX),
       done: 0,
-      created: 0,
-      confirmed: 0,
-      skipped: 0,
-      error: null,
+      created: carried?.created ?? 0,
+      confirmed: carried?.confirmed ?? 0,
+      skipped: carried?.skipped ?? 0,
+      lastDate: carried?.lastDate ?? null,
+      conflicts: [],
+      duplicatesLeft: rows.filter((r) => r.status === "duplicate" && !r.checked).length,
+      failure: null,
       running: true,
     });
   }
 
   function restart() {
     previewRun.current++;
+    job.current = null;
     setSource(null);
     setRows([]);
-    setBankRows([]);
+    setDirty(false);
     setMapping(null);
     setRun(null);
-    setPreviewError(null);
+    setCarried(null);
+    setNotice(null);
+    setPreviewFailure(null);
     setPreviewProgress(null);
     setFileError(undefined);
     setStep("file");
+  }
+
+  function backToColumns() {
+    setDirty(false);
+    setStep("columns");
+  }
+
+  function onLeave(e: MouseEvent<HTMLAnchorElement>) {
+    if (step === "review" && dirty) {
+      e.preventDefault();
+      setConfirm("leave");
+    }
   }
 
   const stepIndex = step === "done" ? STEPS.length : STEPS.findIndex((s) => s.id === step);
@@ -340,6 +618,7 @@ function ImportFlow({
         : step === "review"
           ? "Vérifie les opérations"
           : "Import terminé";
+  const doneMonth = run?.lastDate?.slice(0, 7);
 
   return (
     <div className="flex flex-col gap-6">
@@ -388,24 +667,32 @@ function ImportFlow({
 
         {step === "file" ? (
           <div className="flex flex-col gap-5">
-            <SelectField
-              label="Compte de destination"
-              value={accountId}
-              error={accountError}
-              onChange={(e) => {
-                setAccountId(e.target.value);
-                setAccountError(undefined);
-              }}
-              options={[
-                {
-                  value: "",
-                  label: accounts.length
-                    ? "Choisis un compte"
-                    : "Aucun compte : crée-en un d'abord",
-                },
-                ...accounts.map((a) => ({ value: a.id, label: a.name })),
-              ]}
-            />
+            {accounts.length ? (
+              <SelectField
+                label="Compte de destination"
+                value={accountId}
+                error={accountError}
+                onChange={(e) => {
+                  setAccountId(e.target.value);
+                  setAccountError(undefined);
+                }}
+                options={[
+                  { value: "", label: "Choisis un compte" },
+                  ...accounts.map((a) => ({ value: a.id, label: a.name })),
+                ]}
+              />
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-sm font-medium">Compte de destination</p>
+                <p className="text-sm text-fg-muted">
+                  Aucun compte pour l&apos;instant.{" "}
+                  <Link href="/comptes" className="font-medium text-primary hover:underline">
+                    Crée d&apos;abord un compte
+                  </Link>{" "}
+                  pour y importer ton relevé.
+                </p>
+              </div>
+            )}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -445,9 +732,7 @@ function ImportFlow({
             </div>
             <div aria-live="polite">
               {fileError ? (
-                <p className="text-sm text-danger" role="alert">
-                  {fileError}
-                </p>
+                <p className="text-sm text-danger">{fileError}</p>
               ) : source ? (
                 <p className="flex items-center gap-2 text-sm">
                   <CircleCheck className="size-4 text-income" aria-hidden />
@@ -456,7 +741,11 @@ function ImportFlow({
               ) : null}
             </div>
             <div className="flex justify-end border-t border-border pt-4">
-              <Button type="button" onClick={goToColumns} disabled={reading}>
+              <Button
+                type="button"
+                onClick={goToColumns}
+                disabled={reading || accounts.length === 0}
+              >
                 Continuer
               </Button>
             </div>
@@ -473,11 +762,12 @@ function ImportFlow({
               onBack={() => {
                 previewRun.current++;
                 setPreviewProgress(null);
+                setPreviewFailure(null);
                 setStep("file");
               }}
               onContinue={(extracted, chosen) => {
                 setMapping(chosen);
-                void runPreview(extracted);
+                void startPreview(extracted);
               }}
             />
             <div aria-live="polite" className="text-sm">
@@ -486,19 +776,16 @@ function ImportFlow({
                   Recherche des doublons : {previewProgress.done} / {previewProgress.total}{" "}
                   opérations
                 </p>
-              ) : previewError ? (
-                <div role="alert" className="flex flex-col items-start gap-2 text-danger">
-                  <p>
-                    {errorMessage(previewError, "Impossible d'analyser les opérations. Réessaie.")}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="h-9"
-                    onClick={() => void runPreview(bankRows)}
-                  >
-                    <RotateCcw className="size-4" aria-hidden /> Réessayer
-                  </Button>
+              ) : previewFailure ? (
+                <div className="flex flex-col items-start gap-2 text-danger">
+                  <p>{previewFailure.message}</p>
+                  {job.current ? (
+                    <RetryButton
+                      key={previewFailure.id}
+                      delayMs={previewFailure.delayMs}
+                      onRetry={retryPreview}
+                    />
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -514,8 +801,13 @@ function ImportFlow({
             run={run}
             selectedCount={selected.length}
             missing={missing}
+            showErrors={showErrors}
+            visible={visible}
+            notice={notice}
+            recap={recap}
+            onShowMore={() => setVisible((v) => v + MORE)}
             onChange={changeRows}
-            onBack={() => setStep("columns")}
+            onBack={() => (dirty ? setConfirm("back") : backToColumns())}
             onImport={startImport}
             onRetry={() => run && void runImport(run)}
           />
@@ -533,16 +825,29 @@ function ImportFlow({
                 run.skipped
                   ? plural(run.skipped, "déjà importée ignorée", "déjà importées ignorées")
                   : null,
+                run.duplicatesLeft
+                  ? plural(
+                      run.duplicatesLeft,
+                      "doublon probable non importé",
+                      "doublons probables non importés",
+                    )
+                  : null,
               ]
                 .filter(Boolean)
                 .join(", ")}
             </p>
             <div className="flex flex-wrap gap-2">
               <Link
-                href="/transactions"
+                href={
+                  doneMonth
+                    ? `/transactions?month=${doneMonth}&accountId=${encodeURIComponent(accountId)}`
+                    : "/transactions"
+                }
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Voir les transactions
+                {doneMonth
+                  ? `Voir les transactions de ${formatMonth(doneMonth).toLocaleLowerCase("fr-FR")}`
+                  : "Voir les transactions"}
               </Link>
               <Button type="button" variant="secondary" onClick={restart}>
                 Importer un autre relevé
@@ -552,15 +857,56 @@ function ImportFlow({
         ) : null}
       </Card>
 
-      {step !== "done" ? (
+      {step !== "done" && !run?.running ? (
         <Link
           href="/transactions"
+          onClick={onLeave}
           className="inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden /> Retour aux transactions
         </Link>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title="Abandonner cet import ?"
+        description="Tes choix de type et de catégorie seront perdus."
+        confirmLabel="Abandonner"
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirm(null);
+          if (action === "leave") {
+            setDirty(false);
+            router.push("/transactions");
+          } else if (action === "back") {
+            backToColumns();
+          }
+        }}
+      />
     </div>
+  );
+}
+
+/** « Réessayer », désactivé pendant l'attente imposée par l'API (429, Retry-After). */
+function RetryButton({ delayMs, onRetry }: { delayMs: number; onRetry: () => void }) {
+  const [left, setLeft] = useState(Math.ceil(delayMs / 1000));
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      className="h-11 md:h-9"
+      disabled={left > 0}
+      onClick={onRetry}
+    >
+      <RotateCcw className="size-4" aria-hidden />
+      {left > 0 ? `Réessayer (dans ${left} s)` : "Réessayer"}
+    </Button>
   );
 }
 
@@ -572,6 +918,11 @@ function ReviewStep({
   run,
   selectedCount,
   missing,
+  showErrors,
+  visible,
+  notice,
+  recap,
+  onShowMore,
   onChange,
   onBack,
   onImport,
@@ -584,6 +935,11 @@ function ReviewStep({
   run: ImportRun | null;
   selectedCount: number;
   missing: number;
+  showErrors: boolean;
+  visible: number;
+  notice: string | null;
+  recap: string | null;
+  onShowMore: () => void;
   onChange: (update: (rows: ReviewRow[]) => ReviewRow[]) => void;
   onBack: () => void;
   onImport: () => void;
@@ -595,12 +951,22 @@ function ReviewStep({
 
   return (
     <div className="flex flex-col gap-6">
+      {notice ? (
+        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <span>{notice}</span>
+        </p>
+      ) : null}
+
       <ReviewTable
         rows={rows}
         accountId={accountId}
         accounts={accounts}
         categories={categories}
         locked={locked}
+        showErrors={showErrors}
+        visible={visible}
+        onShowMore={onShowMore}
         onChange={onChange}
       />
 
@@ -616,40 +982,40 @@ function ReviewStep({
               percent={total ? (sent / total) * 100 : 0}
             />
           </>
-        ) : run?.error ? (
-          <div role="alert" className="flex flex-col items-start gap-2 text-danger">
+        ) : run?.failure ? (
+          <div className="flex flex-col items-start gap-2 text-danger">
             <p>
-              {errorMessage(run.error, "L'import a échoué.")}{" "}
+              {run.failure.message}{" "}
               {run.done > 0 ? `${sent} opérations sur ${total} ont déjà été enregistrées. ` : ""}
               Tu peux réessayer : rien ne sera importé deux fois.
             </p>
-            <Button type="button" variant="secondary" className="h-9" onClick={onRetry}>
-              <RotateCcw className="size-4" aria-hidden /> Réessayer
-            </Button>
+            <RetryButton key={run.failure.id} delayMs={run.failure.delayMs} onRetry={onRetry} />
           </div>
-        ) : missing ? (
-          <p className="text-danger" role="alert">
+        ) : showErrors && missing ? (
+          <p className="text-danger">
             Choisis l&apos;autre compte pour{" "}
-            {missing > 1 ? `les ${missing} transferts` : "le transfert"} coché
-            {missing > 1 ? "s" : ""}.
+            {missing > 1 ? `les ${missing} transferts cochés` : "le transfert coché"}.
           </p>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <Button type="button" variant="ghost" onClick={onBack} disabled={locked}>
-          Retour
-        </Button>
-        {run?.error ? null : (
-          <Button
-            type="button"
-            onClick={onImport}
-            loading={run?.running}
-            disabled={locked || selectedCount === 0 || missing > 0}
-          >
-            Importer {selectedCount} opération{selectedCount > 1 ? "s" : ""}
+      <div className="flex flex-col gap-3 border-t border-border pt-4">
+        {recap && !run?.failure ? <p className="text-sm font-medium">{recap}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="ghost" onClick={onBack} disabled={locked}>
+            Retour
           </Button>
-        )}
+          {run?.failure ? null : (
+            <Button
+              type="button"
+              onClick={onImport}
+              loading={run?.running}
+              disabled={locked || selectedCount === 0}
+            >
+              Importer {selectedCount} opération{selectedCount > 1 ? "s" : ""}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

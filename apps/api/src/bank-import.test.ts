@@ -4,7 +4,7 @@
  * validation d'une échéance, isolation. Nécessite DATABASE_URL (base migrée).
  */
 import { createHash } from "node:crypto";
-import { createDb, createDefaultCategories, eq, schema } from "@krab/db";
+import { and, createDb, createDefaultCategories, eq, schema } from "@krab/db";
 import { importKeys as rawKeys } from "@krab/domain";
 import { afterAll, describe, expect, it } from "vitest";
 import { createRateLimiter, rateLimitConfigFor } from "./rate-limit";
@@ -283,7 +283,12 @@ suite("import de relevés", () => {
     const [boulangerie] = await db
       .select()
       .from(schema.transaction)
-      .where(eq(schema.transaction.label, "CB BOULANGERIE"));
+      .where(
+        and(
+          eq(schema.transaction.label, "CB BOULANGERIE"),
+          eq(schema.transaction.accountId, u.courant),
+        ),
+      );
     await u.api.transaction.delete({ id: boulangerie!.id });
     const second = keyed([
       { date: "2026-11-06", amount: -250n, label: "CB CAFE" },

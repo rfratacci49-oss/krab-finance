@@ -123,7 +123,11 @@ export function TransactionsView() {
               <Download className="size-4" aria-hidden /> Exporter
             </Button>
             <Link
-              href="/transactions/import"
+              href={
+                accountId
+                  ? `/transactions/import?accountId=${encodeURIComponent(accountId)}`
+                  : "/transactions/import"
+              }
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-muted px-4 text-sm font-medium text-fg transition hover:bg-border/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Upload className="size-4" aria-hidden /> Importer
@@ -348,6 +352,7 @@ export function TransactionsView() {
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         defaultAccountId={accountId || undefined}
+        defaultMonth={month ?? undefined}
       />
       {dialog}
     </>

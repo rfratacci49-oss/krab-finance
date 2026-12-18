@@ -198,12 +198,18 @@ export function ColumnsStep({
               onChange={(e) => set({ label: num(e.target.value) })}
               options={columnOptions}
             />
-            <SelectField
-              label="Libellé complémentaire (facultatif)"
-              value={String(mapping.label2)}
-              onChange={(e) => set({ label2: num(e.target.value) })}
-              options={optionalColumns}
-            />
+            <div className="flex flex-col gap-1.5">
+              <SelectField
+                label="Libellé complémentaire (facultatif)"
+                value={String(mapping.label2)}
+                onChange={(e) => set({ label2: num(e.target.value) })}
+                options={optionalColumns}
+                aria-describedby="import-label2-hint"
+              />
+              <p id="import-label2-hint" className="text-xs text-fg-muted">
+                Peut contenir des références bancaires : elles sont masquées.
+              </p>
+            </div>
           </div>
           <SegmentedControl
             label="Montants"
