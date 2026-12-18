@@ -4,6 +4,7 @@ import { useTRPCClient } from "@krab/api-client";
 import { Button, Card, CheckboxField, ConfirmDialog, TextField, useToast } from "@krab/ui-web";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/errors";
@@ -115,6 +116,13 @@ export function DataSection() {
             <p className="mt-1 text-fg-muted">
               Télécharge toutes tes données (comptes, transactions, budgets, projets…) dans un
               fichier JSON. Les montants y sont exprimés en centimes.
+            </p>
+            <p className="mt-2 text-fg-muted">
+              Pour un tableau à ouvrir dans Excel, utilise Exporter sur la page{" "}
+              <Link href="/transactions" className="font-medium text-primary hover:underline">
+                Transactions
+              </Link>
+              .
             </p>
           </div>
           <Button

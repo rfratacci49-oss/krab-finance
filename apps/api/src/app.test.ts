@@ -144,6 +144,7 @@ suite("API", () => {
           query: { windowMs: 60_000, max: 3 },
           mutation: { windowMs: 60_000, max: 1 },
           login: { windowMs: 60_000, max: 10 },
+          export: { windowMs: 60_000, max: 10 },
         }),
       });
     const query = (target: ReturnType<typeof createApp>, cookie: string | null, path: string) =>

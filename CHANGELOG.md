@@ -6,6 +6,11 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Phase 6 — Export Excel et CSV :
+  - Transactions → Exporter : période, compte, format Excel (.xlsx) ou CSV ;
+  - Excel : onglets Opérations (une ligne par ventilation), Synthèse mensuelle, Comptes ;
+  - CSV au format français, protégé contre l'injection de formules ;
+  - sans nouvelle dépendance (ADR 0009), fichier jamais stocké, limité à 50 000 lignes.
 - Phase 6 — Objectifs d'épargne :
   - objectif avec montant cible, date facultative, priorité, et soit un compte d'épargne lié, soit un montant suivi à la main ;
   - un compte partagé entre plusieurs objectifs se répartit par priorité ;
