@@ -8,7 +8,16 @@
     "userInterfaceStyle": "automatic",
     "ios": { "bundleIdentifier": "com.krabindustries.finance", "supportsTablet": false },
     "android": { "package": "com.krabindustries.finance" },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Krab Finance utilise Face ID pour protéger l'accès à tes comptes."
+        }
+      ]
+    ],
     "experiments": { "typedRoutes": true }
   }
 }

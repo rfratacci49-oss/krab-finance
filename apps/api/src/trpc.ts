@@ -12,9 +12,18 @@ export interface Context {
 const t = initTRPC.context<Context>().create({
   // superjson : sérialise les `bigint` (montants en centimes) sans perte.
   transformer: superjson,
-  errorFormatter({ shape, error }) {
+  errorFormatter({ shape, error, path }) {
     const internal = error.code === "INTERNAL_SERVER_ERROR";
-    if (internal) console.error(error);
+    // Journal minimal : jamais les paramètres SQL (montants, libellés) ni l'objet d'erreur complet.
+    if (internal)
+      console.error(
+        JSON.stringify({
+          path,
+          code: error.code,
+          cause: error.cause?.name ?? null,
+          at: new Date().toISOString(),
+        }),
+      );
     return {
       ...shape,
       // Ne jamais renvoyer au client le détail d'une erreur interne (requête SQL, paramètres…).

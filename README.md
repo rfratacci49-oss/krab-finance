@@ -2,7 +2,7 @@
 
 Application de gestion de budget personnel — **Web & Mobile** — pour centraliser comptes, livrets, cartes, budgets mensuels et budgets projets.
 
-> **Statut : phase 3 (MVP Web) terminée.** Comptes, transactions ventilées, transferts, budgets mensuels, budgets projets et tableau de bord sont utilisables sur le Web. Prochaine étape : l'application mobile.
+> **Statut : phase 4 (application mobile) terminée.** Le Web gère comptes, transactions ventilées, transferts, budgets et projets ; l'app mobile permet l'ajout rapide d'une dépense, la consultation des soldes et budgets et la modification simple des transactions. Prochaine étape : stabilisation (tests complets, audit, docs).
 
 ## Documentation
 
@@ -37,6 +37,7 @@ pnpm db:migrate
 pnpm db:seed              # catégories par défaut
 pnpm --filter @krab/api seed:demo   # facultatif : compte demo@krab.local avec 6 mois de données
 pnpm dev                  # Web sur http://localhost:3000, API sur http://localhost:3001
+pnpm dev:mobile           # app mobile : Expo Go sur le téléphone, ou « w » pour l'aperçu web
 ```
 
 Le script de démonstration refuse de s'exécuter en production.

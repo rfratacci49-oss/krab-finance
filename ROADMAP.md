@@ -11,7 +11,7 @@ gantt
     section Phase 3
     MVP Web                         :done, p3, after p2, 1d
     section Phase 4
-    Application mobile              :p4, after p3, 21d
+    Application mobile              :done, p4, after p3, 1d
     section Phase 5
     Tests, audit, stabilisation     :p5, after p4, 10d
     section Phase 6

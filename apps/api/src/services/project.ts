@@ -8,7 +8,7 @@ import { type Db, type Tx, notFound, sumCents } from "./common";
 
 const { project, projectCategory, transaction, transactionSplit } = schema;
 
-async function spentByProject(db: Db, projectIds: string[]) {
+async function spentByProject(db: Db, userId: string, projectIds: string[]) {
   if (!projectIds.length) return [];
   return db
     .select({
@@ -20,6 +20,7 @@ async function spentByProject(db: Db, projectIds: string[]) {
     .innerJoin(transaction, eq(transaction.id, transactionSplit.transactionId))
     .where(
       and(
+        eq(transaction.userId, userId),
         inArray(transactionSplit.projectId, projectIds),
         isNull(transaction.deletedAt),
         ne(transaction.status, "planned"),
@@ -49,6 +50,7 @@ export async function listProjects(db: Db, userId: string, includeArchived: bool
     .orderBy(asc(project.startDate));
   const sums = await spentByProject(
     db,
+    userId,
     rows.map((r) => r.id),
   );
   return rows.map((p) =>
@@ -67,7 +69,7 @@ export async function getProject(db: Db, userId: string, id: string) {
     .from(projectCategory)
     .where(and(eq(projectCategory.projectId, id), isNull(projectCategory.deletedAt)))
     .orderBy(asc(projectCategory.sortOrder));
-  const sums = await spentByProject(db, [id]);
+  const sums = await spentByProject(db, userId, [id]);
   const spentOf = (catId: string | null) =>
     -sums.filter((s) => s.projectCategoryId === catId).reduce((a, s) => a + s.total, 0n);
   return {

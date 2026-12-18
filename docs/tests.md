@@ -19,7 +19,10 @@ pnpm db:up && pnpm db:migrate     # base locale
 pnpm test                         # unitaires + intégration
 pnpm --filter @krab/api start &   # puis le web, pour l'e2e
 pnpm --filter @krab/web build && pnpm --filter @krab/web start &
-pnpm --filter @krab/e2e e2e
+# aperçu web de l'app mobile, pour les parcours mobiles
+pnpm --filter @krab/mobile exec expo export -p web --output-dir dist
+pnpm --filter @krab/e2e exec serve -s ../apps/mobile/dist -l 8081 &
+pnpm --filter @krab/e2e e2e      # projets Playwright « web » et « mobile »
 ```
 
 ## Règles
@@ -29,10 +32,10 @@ pnpm --filter @krab/e2e e2e
 - Un bug financier commence par un test qui échoue.
 - Interdit : désactiver un test pour faire passer la CI.
 
-## État actuel (phase 3)
+## État actuel (phase 4)
 
-85 tests unitaires et d'intégration (domain 49, validation 5, db 7, api 24) et 11 tests e2e Playwright, tous verts.
+86 tests unitaires et d'intégration (domain 49, validation 5, db 7, api 25) et 16 tests e2e Playwright (11 Web, 5 mobile sur l'aperçu web de l'app Expo, écran Pixel 7), tous verts.
 
 Les 18 scénarios financiers de `apps/api/src/finance.test.ts` vérifient sur une vraie base : soldes, statistiques, transferts, remboursements, budgets (dont sous-catégories et épargne par livret, sans double comptage), report, projets hors budget mensuel, bornes de dates, isolation entre utilisateurs et 20 écritures simultanées.
 
-Limites connues : pas encore de tests de composants Web (Vitest), couverts pour l'instant par les e2e.
+Limites connues : pas encore de tests de composants Web ni de tests unitaires mobiles (ils demandent jest-expo, à décider) ; la biométrie et l'écran de confidentialité ne sont pas testables sur l'aperçu web et restent à vérifier sur appareil.
