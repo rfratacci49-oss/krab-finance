@@ -23,6 +23,8 @@ export function useInvalidateFinance() {
           trpc.category.recent.pathKey(),
           // Échéances récurrentes (validées, ignorées, ou modifiées via une transaction).
           trpc.recurring.pathKey(),
+          // Objectifs d'épargne : progression calculée à la lecture depuis les soldes.
+          trpc.goal.pathKey(),
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),
     [trpc, queryClient],

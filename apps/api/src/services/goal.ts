@@ -151,9 +151,10 @@ export async function listGoals(
   const accountSummaries = usable
     .filter((a) => goals.some((g) => g.state === "active" && g.accountId === a.id))
     .map((a) => {
-      const allocated = goals
-        .filter((g) => g.state === "active" && g.accountId === a.id)
-        .reduce((s, g) => s + g.saved, 0n);
+      const linked = goals.filter((g) => g.state === "active" && g.accountId === a.id);
+      const allocated = linked.reduce((s, g) => s + g.saved, 0n);
+      // G5 : les efforts mensuels des objectifs d'un même compte s'additionnent.
+      const monthlyEffort = linked.reduce((s, g) => s + (g.monthlyEffort ?? 0n), 0n);
       const pool = a.balance > 0n ? a.balance : 0n;
       return {
         accountId: a.id,
@@ -161,6 +162,7 @@ export async function listGoals(
         balance: a.balance,
         allocated,
         unallocated: pool - allocated,
+        monthlyEffort,
       };
     });
   return { goals, accounts: accountSummaries };
@@ -179,6 +181,25 @@ function assertFutureDate(targetDate: string | null | undefined, today: string) 
   if (targetDate && targetDate < today) throw badRequest("La date cible est déjà passée");
 }
 
+/** Un objectif est en euros (devise par défaut) : on refuse un compte lié dans une autre devise. */
+async function assertSameCurrency(
+  db: Db,
+  accountId: string | null | undefined,
+  goalCurrency = "EUR",
+) {
+  if (!accountId) return;
+  const [acc] = await db
+    .select({ currency: schema.account.currency })
+    .from(schema.account)
+    .where(eq(schema.account.id, accountId));
+  if (acc && acc.currency !== goalCurrency) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Le compte lié doit être dans la même devise que l'objectif",
+    });
+  }
+}
+
 export async function createGoal(
   db: DbWithTx,
   userId: string,
@@ -188,6 +209,7 @@ export async function createGoal(
   assertFutureDate(input.targetDate, today);
   await assertOwned(db, userId, "account", [input.accountId]);
   await assertOwned(db, userId, "project", [input.projectId]);
+  await assertSameCurrency(db, input.accountId);
   const id = await db.transaction(async (tx) => {
     const [last] = await tx
       .select({ max: sql<number | null>`max(${savingsGoal.priority})` })
@@ -233,8 +255,15 @@ export async function updateGoal(
   if (values.targetDate !== undefined && values.targetDate !== current.targetDate) {
     assertFutureDate(values.targetDate, today);
   }
-  await assertOwned(db, userId, "account", [values.accountId]);
-  await assertOwned(db, userId, "project", [values.projectId]);
+  // Une référence inchangée reste acceptée même archivée (on peut renommer l'objectif d'un
+  // livret archivé) ; une nouvelle référence doit être active et appartenir à l'utilisateur.
+  if (values.accountId !== undefined && values.accountId !== current.accountId) {
+    await assertOwned(db, userId, "account", [values.accountId]);
+    await assertSameCurrency(db, values.accountId, current.currency);
+  }
+  if (values.projectId !== undefined && values.projectId !== current.projectId) {
+    await assertOwned(db, userId, "project", [values.projectId]);
+  }
   const accountId = values.accountId === undefined ? current.accountId : values.accountId;
   // G2 : une seule source. Choisir un compte efface le montant saisi.
   const manualAmount = values.accountId

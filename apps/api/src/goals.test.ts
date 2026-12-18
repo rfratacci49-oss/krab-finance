@@ -113,6 +113,8 @@ suite("objectifs d'épargne", () => {
         balance: 500000n,
         allocated: 500000n,
         unallocated: 0n,
+        // G5 : somme des efforts des objectifs du compte (Urgence atteint : 0).
+        monthlyEffort: 33334n,
       },
     ]);
     const total = goals.reduce((s, g) => s + g.saved, 0n);
@@ -174,9 +176,13 @@ suite("objectifs d'épargne", () => {
       .set({ createdAt: new Date("2026-01-01T12:00:00Z") })
       .where(eq(schema.savingsGoal.id, goal.id));
     expect((await u.api.goal.get({ id: goal.id })).status).toBe("behind");
+    // 5 000 € sur 9 000 € : au-dessus de la droite, mais au rythme récent la cible ne serait
+    // atteinte qu'en février 2028, après la date : en retard (G6).
     await u.api.goal.update({ id: goal.id, targetAmount: "9000" });
+    expect((await u.api.goal.get({ id: goal.id })).status).toBe("behind");
+    await u.api.goal.update({ id: goal.id, targetAmount: "7000" });
     expect((await u.api.goal.get({ id: goal.id })).status).toBe("ahead");
-    const open = await u.api.goal.update({ id: goal.id, targetDate: null });
+    const open = await u.api.goal.update({ id: goal.id, targetAmount: "9000", targetDate: null });
     expect(open).toMatchObject({
       status: "no_deadline",
       monthlyEffort: null,
@@ -246,6 +252,13 @@ suite("objectifs d'épargne", () => {
     await expect(u.api.goal.suggestRecurring({ id: u.voiture.id })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+    // Le formulaire complet renvoie le même compte archivé : renommer reste possible.
+    const renamed = await u.api.goal.update({
+      id: u.voiture.id,
+      name: "Voiture neuve",
+      accountId: u.livret,
+    });
+    expect(renamed.name).toBe("Voiture neuve");
   });
 
   it("modèle de virement récurrent accepté tel quel par recurring.create ; prévision fin de mois", async () => {

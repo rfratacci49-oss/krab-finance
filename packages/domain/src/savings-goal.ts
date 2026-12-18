@@ -76,11 +76,14 @@ export function goalStatus(args: {
   startDate: IsoDate;
   targetDate: IsoDate | null;
   today: IsoDate;
+  /** Mois estimé d'atteinte au rythme actuel : s'il dépasse la date cible, l'objectif est en retard. */
+  estimatedMonth?: MonthKey | null;
 }): Exclude<GoalStatus, "archived"> {
-  const { target, saved, startDate, targetDate, today } = args;
+  const { target, saved, startDate, targetDate, today, estimatedMonth } = args;
   if (saved >= target) return "reached";
   if (!targetDate) return "no_deadline";
   if (today > targetDate) return "behind";
+  if (estimatedMonth && estimatedMonth > targetDate.slice(0, 7)) return "behind";
   const total = daysBetween(startDate, targetDate);
   if (total <= 0) return "behind";
   const elapsed = Math.max(0, daysBetween(startDate, today));
@@ -226,6 +229,7 @@ export function computeGoals(
         startDate: g.startDate,
         targetDate: g.targetDate,
         today,
+        estimatedMonth,
       }),
       estimatedMonth,
       forecastSaved: accountUnavailable ? null : (share?.forecast ?? null),

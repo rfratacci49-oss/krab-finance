@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { GoalProgressBar, GoalStatusBadge, effortText } from "@/components/goal-progress";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { ProjectProgress, ProjectStatusBadge } from "@/components/project-progress";
 import { QueryError } from "@/components/query-error";
@@ -76,6 +77,7 @@ export function DashboardView() {
   const netWorth = useQuery(trpc.account.netWorth.queryOptions());
   const accounts = useQuery(trpc.account.list.queryOptions());
   const projects = useQuery(trpc.project.list.queryOptions());
+  const goals = useQuery(trpc.goal.list.queryOptions({ includeArchived: false }));
   // Solde prévisionnel : fin du mois affiché, ou du mois en cours pour un mois passé.
   const forecastMonth = month < currentMonth() ? currentMonth() : month;
   const forecast = useQuery(trpc.account.forecast.queryOptions({ month: forecastMonth }));
@@ -91,6 +93,8 @@ export function DashboardView() {
   );
   const activeProjects = projects.data?.filter((p) => p.status === "active") ?? [];
   const noAccounts = accounts.data?.length === 0;
+  // Trois premiers objectifs en cours, dans l'ordre de priorité (déjà trié par l'API).
+  const topGoals = goals.data?.goals.filter((g) => g.state === "active").slice(0, 3) ?? [];
 
   return (
     <>
@@ -388,6 +392,53 @@ export function DashboardView() {
           )}
         </Panel>
       </div>
+
+      <section className="mt-6" aria-labelledby="goals-title">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="goals-title" className="text-sm font-semibold">
+            Objectifs
+          </h2>
+          <Link href="/objectifs" className="text-xs font-medium text-primary hover:underline">
+            Tous les objectifs
+          </Link>
+        </div>
+        {goals.isPending ? (
+          <Skeleton className="h-24" />
+        ) : goals.error ? (
+          <QueryError error={goals.error} what="les objectifs" onRetry={() => goals.refetch()} />
+        ) : topGoals.length === 0 ? (
+          <Card className="text-sm text-fg-muted">
+            Aucun objectif en cours.{" "}
+            <Link href="/objectifs" className="font-medium text-primary hover:underline">
+              Créer un objectif
+            </Link>
+          </Card>
+        ) : (
+          <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {topGoals.map((g) => {
+              const effort = effortText(g);
+              return (
+                <li key={g.id}>
+                  <Link
+                    href="/objectifs"
+                    className="block h-full rounded-xl border border-border bg-surface p-4 transition hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="truncate font-medium">{g.name}</p>
+                      <GoalStatusBadge status={g.status} />
+                    </div>
+                    <GoalProgressBar goal={g} />
+                    <p className="mt-1.5 text-xs text-fg-muted tabular-nums">
+                      {money(g.saved)} sur {money(g.targetAmount)} · {formatBp(g.progressBp)}
+                    </p>
+                    {effort ? <p className="mt-0.5 text-xs text-fg-muted">{effort}</p> : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
 
       <section className="mt-6" aria-labelledby="projects-title">
         <div className="mb-3 flex items-center justify-between">

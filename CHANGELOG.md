@@ -6,6 +6,13 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Phase 6 — Objectifs d'épargne :
+  - objectif avec montant cible, date facultative, priorité, et soit un compte d'épargne lié, soit un montant suivi à la main ;
+  - un compte partagé entre plusieurs objectifs se répartit par priorité ;
+  - effort mensuel à prévoir, date d'atteinte estimée au rythme des 3 derniers mois, statut (en avance, en retard, atteint) ;
+  - création en un clic d'un virement récurrent vers le compte lié ;
+  - page Objectifs (Web), bloc sur le tableau de bord (Web et mobile), écran Objectifs (mobile) ;
+  - migration `0006`.
 - Phase 6 — Transactions récurrentes (EPIC 9) :
   - règles hebdomadaires, mensuelles (jour fixe ou dernier jour) et annuelles, pour les dépenses, revenus et transferts ;
   - échéances proposées jusqu'à la fin du mois suivant, à valider (montant ajustable) ou ignorer, validation automatique facultative ;

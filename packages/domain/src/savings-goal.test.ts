@@ -96,6 +96,12 @@ describe("statut", () => {
     expect(goalStatus({ ...base, saved: 119999n, today: "2027-01-01" })).toBe("behind");
     expect(goalStatus({ ...base, saved: 0n, today: "2026-01-01" })).toBe("ahead");
   });
+  it("en retard si, au rythme actuel, l'objectif sera atteint après la date cible", () => {
+    const mid = { ...base, saved: 60000n, today: "2026-07-01" };
+    expect(goalStatus({ ...mid, estimatedMonth: "2026-12" })).toBe("ahead");
+    expect(goalStatus({ ...mid, estimatedMonth: "2027-01" })).toBe("behind");
+    expect(goalStatus({ ...mid, estimatedMonth: null })).toBe("ahead");
+  });
 });
 
 describe("date estimée", () => {

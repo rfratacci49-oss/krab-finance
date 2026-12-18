@@ -5,9 +5,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 /**
- * Après toute écriture financière, les soldes, budgets, statistiques, projets et échéances
- * récurrentes sont recalculés côté API : on invalide toutes les requêtes concernées
- * (dont `account.forecast` et `recurring.upcoming`).
+ * Après toute écriture financière, les soldes, budgets, statistiques, projets, échéances
+ * récurrentes et la progression des objectifs d'épargne sont recalculés côté API : on invalide
+ * toutes les requêtes concernées (dont `account.forecast`, `recurring.upcoming` et `goal.list`).
  */
 export function useInvalidateFinance() {
   const trpc = useTRPC();
@@ -22,6 +22,8 @@ export function useInvalidateFinance() {
           trpc.stats.pathKey(),
           trpc.project.pathKey(),
           trpc.recurring.pathKey(),
+          // Progression des objectifs : calculée à partir des soldes des comptes liés.
+          trpc.goal.pathKey(),
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),
     [trpc, queryClient],
