@@ -3,6 +3,9 @@ import {
   MAX_AMOUNT_CENTS,
   accountCreateInput,
   categoryRecentInput,
+  goalCreateInput,
+  goalReorderInput,
+  goalUpdateInput,
   moneyInput,
   positiveMoneyInput,
   recurrenceRuleInput,
@@ -140,5 +143,38 @@ describe("récurrences", () => {
         template: { type: "refund", accountId: id, amount: "1", label: "x" },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("objectifs d'épargne", () => {
+  const goalId = "0192f0c4-7f6e-7a3b-8c1d-2e3f4a5b6c7d";
+  it("montants en centimes, cible strictement positive", () => {
+    const g = goalCreateInput.parse({
+      name: " Voiture ",
+      targetAmount: "4 000",
+      manualAmount: "0",
+    });
+    expect(g).toMatchObject({ name: "Voiture", targetAmount: 400000n, manualAmount: 0n });
+    expect(goalCreateInput.safeParse({ name: "X", targetAmount: "0" }).success).toBe(false);
+    expect(
+      goalCreateInput.safeParse({ name: "X", targetAmount: "1", manualAmount: "-1" }).success,
+    ).toBe(false);
+  });
+  it("compte lié OU montant saisi, pas les deux", () => {
+    const r = goalCreateInput.safeParse({
+      name: "X",
+      targetAmount: "1",
+      accountId: goalId,
+      manualAmount: "1",
+    });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(["manualAmount"]);
+    expect(
+      goalUpdateInput.safeParse({ id: goalId, accountId: null, manualAmount: "1" }).success,
+    ).toBe(true);
+  });
+  it("réordonnancement sans doublon", () => {
+    expect(goalReorderInput.safeParse({ ids: [goalId, goalId] }).success).toBe(false);
+    expect(goalReorderInput.safeParse({ ids: [] }).success).toBe(false);
   });
 });

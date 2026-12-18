@@ -86,6 +86,11 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return fromDayNumber(toDayNumber(parseIso(date)) + days);
 }
 
+/** Nombre de jours de `from` à `to` (négatif si `to` précède `from`). */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return toDayNumber(parseIso(to)) - toDayNumber(parseIso(from));
+}
+
 /** Dernier jour du mois de `date`. */
 export function endOfMonth(date: IsoDate): IsoDate {
   const { y, m } = parseIso(date);

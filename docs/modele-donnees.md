@@ -12,6 +12,9 @@ erDiagram
     USER ||--o{ BUDGET_PERIOD : planifie
     USER ||--o{ PROJECT : suit
     USER ||--o{ RECURRING_RULE : programme
+    USER ||--o{ SAVINGS_GOAL : vise
+    ACCOUNT ||--o{ SAVINGS_GOAL : "finance (facultatif)"
+    PROJECT ||--o{ SAVINGS_GOAL : "financé par (facultatif)"
     INSTITUTION ||--o{ ACCOUNT : "banque (facultatif)"
     ACCOUNT ||--o{ PAYMENT_METHOD : "cartes"
     ACCOUNT ||--o{ TRANSACTION : "mouvements"
@@ -151,11 +154,29 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 
 Chaque échéance est une `transaction` au statut `planned` portant `recurring_rule_id` et `occurrence_date` (date prévue par la règle ; `date` peut être ajustée à la validation). Un transfert récurrent produit les deux jambes liées. **Index unique partiel** `(recurring_rule_id, occurrence_date)` sur les écritures générées (jambe sortante pour un transfert), **y compris supprimées logiquement** : la génération est idempotente et une échéance ignorée n'est jamais régénérée. Les échéances `planned` n'affectent ni le solde réel ni les statistiques / budgets (R6) ; elles alimentent le solde prévisionnel. Contrainte `transaction_recurring_occurrence_check` : `recurring_rule_id IS NULL OR occurrence_date IS NOT NULL` (toute écriture générée porte son échéance). Une règle dont une référence devient inutilisable (compte, catégorie, moyen de paiement, projet archivé ou supprimé) est mise en pause à la génération (`active = false`, `next_occurrence = null`). Migrations : `0004_recurring_rules`, `0005_recurring_constraints` (retrait du `DEFAULT CURRENT_DATE` de `start_date`, contrainte ci-dessus, rattrapage `occurrence_date = date` des lignes antérieures).
 
+### `savings_goal` — objectifs d'épargne
+
+| Colonne                       | Type         | Notes                                                                                                 |
+| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
+| `name`                        | text         | « Fonds d'urgence », « Voiture »                                                                      |
+| `target_amount`               | bigint       | cible en centimes, > 0 (`savings_goal_target_positive`)                                               |
+| `currency`                    | char(3)      | EUR                                                                                                   |
+| `target_date`                 | date?        | date cible facultative (sans elle : pas d'effort mensuel, statut « sans échéance »)                   |
+| `account_id`                  | uuid?        | compte qui finance l'objectif ; `ON DELETE SET NULL`                                                  |
+| `manual_amount`               | bigint?      | « déjà mis de côté », saisi à la main, **seulement sans compte** (`savings_goal_manual_check`), ≥ 0   |
+| `project_id`                  | uuid?        | projet financé par cet objectif (ex. « Vacances d'été ») ; `ON DELETE SET NULL`                       |
+| `priority`                    | int          | ordre de remplissage (0 = servi en premier), réécrit par `goal.reorder` ; index `(user_id, priority)` |
+| `color`, `icon`               | text?        | personnalisation                                                                                      |
+| `archived_at`, `completed_at` | timestamptz? | archivé (masqué) ; terminé (affiché atteint) — tous deux hors répartition, réversibles                |
+| `deleted_at`                  | timestamptz? | suppression logique                                                                                   |
+
+**Progression jamais stockée** (`packages/domain/src/savings-goal.ts`, règles G1 à G8) : avec un compte, le solde réel positif du compte est réparti entre ses objectifs **actifs** par priorité (chacun reçoit au plus sa cible, le reste passe au suivant : Σ parts ≤ solde, aucun euro compté deux fois) ; sans compte, `manual_amount`. Un objectif n'est qu'une vue : il ne crée aucune écriture et n'entre ni dans les statistiques, ni dans les budgets, ni dans le patrimoine. Migration : `0006_savings_goals`.
+
 ### Tables techniques
 
 - `audit_log` : `user_id`, `entity`, `entity_id`, `action`, `diff` (jsonb), `at` — historique des modifications (utile pour « consulter l'historique » d'un compte et pour le débogage des calculs).
 - `balance_snapshot` (optionnel, phase 3+) : solde par compte et par jour/mois pour les courbes d'évolution rapides.
-- _(Futur)_ `bank_connection`, `import_batch`, `notification_rule`, `device_push_token`, `savings_goal`.
+- _(Futur)_ `bank_connection`, `import_batch`, `notification_rule`, `device_push_token`.
 
 ## 3. Règles de calcul clés
 
@@ -170,11 +191,14 @@ Chaque échéance est une `transaction` au statut `planned` portant `recurring_r
 | Reste à vivre (Excel) | Revenus − charges fixes                                                                        |
 | Reste à affecter      | Revenus prévus − Σ `planned` des lignes de budget                                              |
 | Reste à dépenser      | Σ (restant des lignes de dépenses variables)                                                   |
+| Atteint d'un objectif | part du solde du compte lié (répartition par priorité) ou montant saisi ; jamais stocké        |
+| Effort mensuel        | ⌈(cible − atteint) / max(1, mois de M à l'échéance)⌉ au centime                                |
 
 ## 4. Index principaux
 
 - `transaction (user_id, date desc)`, `transaction (account_id, date)`, `transaction (transfer_id)`
 - unique partiel `transaction (recurring_rule_id, occurrence_date)` (générées ; jambe sortante des transferts), `recurring_rule (user_id)`
+- `savings_goal (user_id, priority)`, `savings_goal (account_id)`
 - `transaction_split (category_id)`, `transaction_split (project_id)`
 - `budget_line (budget_period_id)`, unique `budget_period (user_id, month)`
 - Recherche plein texte : index trigram sur `transaction.label`, `payee`.

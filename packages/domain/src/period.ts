@@ -33,6 +33,13 @@ export function addMonths(month: MonthKey, delta: number): MonthKey {
   return fmt(Math.floor(index / 12), (index % 12) + 1);
 }
 
+/** Nombre de mois de `from` à `to` (« 2026-12 » → « 2027-06 » = 6 ; négatif si `to` précède). */
+export function monthsBetween(from: MonthKey, to: MonthKey): number {
+  const a = parseMonth(from);
+  const b = parseMonth(to);
+  return (b.year - a.year) * 12 + (b.month - a.month);
+}
+
 export const previousMonth = (month: MonthKey): MonthKey => addMonths(month, -1);
 export const nextMonth = (month: MonthKey): MonthKey => addMonths(month, 1);
 

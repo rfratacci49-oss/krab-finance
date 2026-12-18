@@ -261,6 +261,70 @@ export const projectUpdateInput = z.object({
   color: hexColor.nullish(),
 });
 
+// ── Objectifs d'épargne ──────────────────────────────────────────────────────
+export const GOAL_STATUS_LABELS = {
+  reached: "Atteint",
+  ahead: "En avance",
+  behind: "En retard",
+  no_deadline: "Sans échéance",
+  archived: "Archivé",
+} as const;
+
+const nonNegativeMoneyInput = moneyInput.refine(
+  (v) => v >= 0n,
+  "Le montant doit être positif ou nul",
+);
+const ONE_SOURCE = {
+  message: "Choisis un compte lié OU un montant déjà mis de côté, pas les deux",
+  path: ["manualAmount"],
+};
+
+const goalFields = z.object({
+  name: z.string().trim().min(1, "Le nom est requis").max(80),
+  targetAmount: positiveMoneyInput,
+  /** Date cible facultative (sans elle : pas d'effort mensuel, statut « sans échéance »). */
+  targetDate: isoDate.nullish(),
+  /** Compte qui finance l'objectif : sa part du solde est la progression. */
+  accountId: z.uuid().nullish(),
+  /** Sans compte lié : montant déjà mis de côté, saisi à la main. */
+  manualAmount: nonNegativeMoneyInput.nullish(),
+  projectId: z.uuid().nullish(),
+  color: hexColor.nullish(),
+  icon: z.string().max(40).nullish(),
+});
+export const goalCreateInput = goalFields.refine(
+  (g) => !(g.accountId && g.manualAmount != null),
+  ONE_SOURCE,
+);
+export type GoalCreateInput = z.input<typeof goalCreateInput>;
+/**
+ * Modification partielle. Choisir un compte (`accountId` non nul) efface le montant saisi ;
+ * passer `accountId: null` détache le compte (le montant saisi peut alors être fourni).
+ */
+export const goalUpdateInput = goalFields
+  .partial()
+  .extend({ id: z.uuid() })
+  .refine((g) => !(g.accountId && g.manualAmount != null), ONE_SOURCE);
+export type GoalUpdateInput = z.input<typeof goalUpdateInput>;
+/** Nouvel ordre de remplissage : identifiants du premier servi au dernier. */
+export const goalReorderInput = z.object({
+  ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(200)
+    .refine((ids) => new Set(ids).size === ids.length, "Identifiants en double"),
+});
+export const goalArchiveInput = z.object({ id: z.uuid(), archived: z.boolean().default(true) });
+export const goalCompleteInput = z.object({ id: z.uuid(), completed: z.boolean().default(true) });
+export const goalListInput = z
+  .object({ includeArchived: z.boolean().default(false) })
+  .default({ includeArchived: false });
+export const goalSuggestRecurringInput = z.object({
+  id: z.uuid(),
+  /** Compte débité ; défaut : compte par défaut, sinon premier compte courant actif. */
+  fromAccountId: z.uuid().optional(),
+});
+
 // ── Statistiques ─────────────────────────────────────────────────────────────
 export const evolutionInput = z.object({
   endMonth: monthKey,
