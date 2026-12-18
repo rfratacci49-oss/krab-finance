@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,7 +6,7 @@ import { authClient } from "@/auth-client";
 import { useBiometric } from "@/biometric";
 import { Button } from "@/components/Button";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { STORAGE_KEYS, setItem } from "@/storage";
+import { signOutAndCleanUp } from "@/session";
 import { fontSize, minTouchTarget, radius, spacing, useTheme } from "@/theme";
 
 /** Réglages : verrouillage biométrique (US-8.1) et déconnexion. */
@@ -19,6 +18,7 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   async function toggle(value: boolean) {
     setBusy(true);
@@ -31,13 +31,13 @@ export default function Settings() {
   async function signOut() {
     setSigningOut(true);
     try {
-      await biometric.setEnabled(false);
-      await setItem(STORAGE_KEYS.lastAccountId, null);
-      await authClient.signOut();
+      await signOutAndCleanUp({
+        queryClient,
+        disableBiometric: () => biometric.setEnabled(false),
+      });
     } finally {
-      queryClient.clear();
       setSigningOut(false);
-      router.replace("/connexion");
+      setConfirmingSignOut(false);
     }
   }
 
@@ -93,13 +93,43 @@ export default function Settings() {
           ) : null}
         </View>
 
-        <Button
-          label="Se déconnecter"
-          variant="secondary"
-          onPress={() => void signOut()}
-          loading={signingOut}
-          testID="deconnexion"
-        />
+        {confirmingSignOut ? (
+          <View
+            style={[card, { borderColor: c.danger }]}
+            accessibilityRole="alert"
+            testID="confirmation-deconnexion"
+          >
+            <Text style={[styles.confirmTitle, { color: c.text }]}>Te déconnecter ?</Text>
+            <Text style={[styles.hint, { color: c.textMuted }]}>
+              Le verrouillage biométrique sera désactivé.
+            </Text>
+            <View style={styles.confirmButtons}>
+              <Button
+                label="Rester connecté"
+                variant="secondary"
+                onPress={() => setConfirmingSignOut(false)}
+                style={styles.flex}
+                testID="annuler-deconnexion"
+              />
+              <Button
+                label="Me déconnecter"
+                variant="danger"
+                onPress={() => void signOut()}
+                loading={signingOut}
+                style={styles.flex}
+                testID="confirmer-deconnexion"
+              />
+            </View>
+          </View>
+        ) : (
+          <Button
+            label="Se déconnecter"
+            variant="secondary"
+            onPress={() => setConfirmingSignOut(true)}
+            accessibilityHint="Demande une confirmation"
+            testID="deconnexion"
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -113,6 +143,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: fontSize.xs, fontWeight: "600", textTransform: "uppercase" },
   text: { fontSize: fontSize.base },
   hint: { fontSize: fontSize.sm },
+  confirmTitle: { fontSize: fontSize.base, fontWeight: "700" },
+  confirmButtons: { flexDirection: "row", gap: spacing[2], marginTop: spacing[2] },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",

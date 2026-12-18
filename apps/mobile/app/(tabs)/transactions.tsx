@@ -112,6 +112,8 @@ export default function Transactions() {
   const today = todayIso();
   const accountList = accounts.data ?? [];
   const categoryList = categories.data ?? [];
+  // Le compte n'est utile dans le sous-titre que si l'utilisateur en a plusieurs actifs.
+  const showAccount = accountList.filter((a) => !a.archivedAt).length > 1;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top"]}>
@@ -140,6 +142,7 @@ export default function Transactions() {
             tx={item}
             accounts={accountList}
             categories={categoryList}
+            showAccount={showAccount}
             onPress={() => setSelected(item)}
           />
         )}
@@ -183,6 +186,7 @@ function subtitle(
   tx: TransactionItem,
   accounts: readonly Account[],
   categories: readonly Category[],
+  showAccount: boolean,
 ) {
   const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name;
   if (tx.type === "transfer") {
@@ -194,7 +198,7 @@ function subtitle(
   const cat = categories.find((x) => x.id === tx.splits[0]?.categoryId);
   const parts = [cat ? categoryPath(cat, categories) : "Sans catégorie"];
   if (tx.type === "refund") parts.push("remboursement");
-  const account = accountName(tx.accountId);
+  const account = showAccount ? accountName(tx.accountId) : undefined;
   if (account) parts.push(account);
   return parts.join(" · ");
 }
@@ -203,16 +207,18 @@ function TransactionRow({
   tx,
   accounts,
   categories,
+  showAccount,
   onPress,
 }: {
   tx: TransactionItem;
   accounts: readonly Account[];
   categories: readonly Category[];
+  showAccount: boolean;
   onPress: () => void;
 }) {
   const c = useTheme();
   const amount = formatMoney(tx.amount, { signDisplay: "exceptZero" });
-  const sub = subtitle(tx, accounts, categories);
+  const sub = subtitle(tx, accounts, categories, showAccount);
   return (
     <Pressable
       onPress={onPress}

@@ -50,6 +50,11 @@ export default function TabsLayout() {
           title: "Ajouter",
           tabBarButtonTestID: "onglet-ajouter",
           tabBarAccessibilityLabel: "Ajouter une transaction",
+          // Pastille seule : pas de libellé visible (il était rogné), le libellé accessible reste.
+          tabBarLabel: () => null,
+          tabBarIconStyle: { width: 44, height: 44 },
+          // Barre de 49 px : padding réduit pour que la pastille de 44 px ne soit pas rognée.
+          tabBarItemStyle: { paddingVertical: 2, justifyContent: "center" },
           tabBarIcon: ({ focused }) => <AddTabIcon focused={focused} />,
         }}
       />

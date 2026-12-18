@@ -112,7 +112,7 @@ async function validateRefs(
       });
     }
   }
-  await assertProjectCategories(db, splits);
+  await assertProjectCategories(db, userId, splits);
   // Le type de catégorie doit correspondre : pas de catégorie de revenu sur une dépense.
   const catIds = splits.map((s) => s.categoryId).filter((x): x is string => !!x);
   if (catIds.length) {
@@ -215,6 +215,11 @@ export async function updateTransaction(
         message: "Un transfert ou un ajustement se supprime puis se recrée",
       });
     }
+    if (input.refundOfId === id)
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Une transaction ne peut pas se rembourser elle-même",
+      });
     await validateRefs(tx, userId, input, splits, old);
     await lockAccounts(tx, [old.accountId, input.accountId]);
     // Ventilations remplacées puis montant mis à jour : l'invariant est vérifié en fin de transaction SQL.
@@ -436,7 +441,7 @@ export async function listTransactions(
             db
               .select({ id: category.id })
               .from(category)
-              .where(eq(category.parentId, f.categoryId)),
+              .where(and(eq(category.parentId, f.categoryId), eq(category.userId, userId))),
           ),
         )!,
       );

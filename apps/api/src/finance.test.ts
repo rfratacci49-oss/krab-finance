@@ -499,4 +499,34 @@ suite("scénario financier", () => {
       }),
     ).resolves.toBeDefined();
   });
+
+  it("une transaction ne peut pas se rembourser elle-même", async () => {
+    const u = await newUser();
+    const acc = (
+      await u.api.account.create({
+        name: "Courant",
+        type: "checking",
+        initialBalance: "0",
+        openingDate: "2026-01-01",
+      })
+    ).id;
+    const input = {
+      accountId: acc,
+      date: "2026-01-05",
+      type: "expense" as const,
+      amount: "20",
+      label: "Courses",
+      categoryId: u.cat("Courses"),
+    };
+    const tx = await u.api.transaction.create(input);
+    await expect(
+      u.api.transaction.update({
+        id: tx.id,
+        ...input,
+        type: "refund",
+        categoryId: u.cat("Courses"),
+        refundOfId: tx.id,
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
 });

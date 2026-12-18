@@ -10,7 +10,7 @@ export function TabIcon({ symbol, color }: { symbol: string; color: ColorValue }
   );
 }
 
-/** Bouton central « Ajouter » : pastille pleine, bien visible. */
+/** Bouton central « Ajouter » : pastille ronde 44×44 sans libellé visible (libellé accessible porté par l'onglet). */
 export function AddTabIcon({ focused }: { focused: boolean }) {
   const c = useTheme();
   return (
@@ -27,10 +27,10 @@ const styles = StyleSheet.create({
   symbol: { fontSize: 20, lineHeight: 24, fontWeight: "600" },
   add: {
     width: 44,
-    height: 32,
-    borderRadius: 16,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
-  plus: { fontSize: 24, lineHeight: 28, fontWeight: "700" },
+  plus: { fontSize: 28, lineHeight: 32, fontWeight: "700" },
 });

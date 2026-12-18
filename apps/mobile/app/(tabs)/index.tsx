@@ -87,19 +87,27 @@ export default function Balances() {
             {body}
           </>
         }
-        renderSectionHeader={({ section }) => (
-          <View
-            style={styles.sectionHeader}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={`${section.title}, total ${formatMoney(section.total)}`}
-          >
-            <Text style={[styles.sectionTitle, { color: c.textMuted }]}>{section.title}</Text>
-            <Text style={[styles.sectionTotal, { color: c.textMuted }]}>
-              {formatMoney(section.total)}
-            </Text>
-          </View>
-        )}
+        renderSectionHeader={({ section }) => {
+          // Un seul compte dans le groupe : son total répèterait simplement son solde.
+          const showTotal = section.data.length > 1;
+          return (
+            <View
+              style={styles.sectionHeader}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={
+                showTotal ? `${section.title}, total ${formatMoney(section.total)}` : section.title
+              }
+            >
+              <Text style={[styles.sectionTitle, { color: c.textMuted }]}>{section.title}</Text>
+              {showTotal ? (
+                <Text style={[styles.sectionTotal, { color: c.textMuted }]}>
+                  {formatMoney(section.total)}
+                </Text>
+              ) : null}
+            </View>
+          );
+        }}
         renderItem={({ item }) => <AccountRow account={item} />}
         contentContainerStyle={styles.content}
       />

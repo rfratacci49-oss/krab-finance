@@ -23,3 +23,11 @@ export function errorMessage(error: unknown, fallback = "Une erreur est survenue
   }
   return fallback;
 }
+
+/** Session absente ou expirée côté API (code tRPC « UNAUTHORIZED »). */
+export function isUnauthorized(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error as Error & { data?: { code?: string } | null }).data?.code === "UNAUTHORIZED"
+  );
+}

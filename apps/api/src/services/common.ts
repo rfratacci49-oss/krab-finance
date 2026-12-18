@@ -44,6 +44,7 @@ export async function assertOwned(
 /** Les catégories de projet doivent appartenir au projet indiqué (lui-même vérifié). */
 export async function assertProjectCategories(
   db: Db,
+  userId: string,
   pairs: { projectId?: string | null; projectCategoryId?: string | null }[],
 ) {
   for (const p of pairs) {
@@ -53,10 +54,12 @@ export async function assertProjectCategories(
     const [row] = await db
       .select({ id: schema.projectCategory.id })
       .from(schema.projectCategory)
+      .innerJoin(schema.project, eq(schema.project.id, schema.projectCategory.projectId))
       .where(
         and(
           eq(schema.projectCategory.id, p.projectCategoryId),
           eq(schema.projectCategory.projectId, p.projectId),
+          eq(schema.project.userId, userId),
         ),
       );
     if (!row) throw notFound("Catégorie de projet");

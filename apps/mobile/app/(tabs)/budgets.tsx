@@ -101,7 +101,7 @@ export default function Budgets() {
               <View
                 style={[styles.hero, { backgroundColor: c.surface, borderColor: c.border }]}
                 accessible
-                accessibilityLabel={`Reste à dépenser : ${formatMoney(summary.leftToSpend)}. Dépenses variables : ${formatMoney(summary.variableConsumed)} sur ${formatMoney(summary.variablePlanned)}.`}
+                accessibilityLabel={`Reste à dépenser : ${formatMoney(summary.leftToSpend)}. Dépenses variables : ${formatMoney(summary.variableConsumed)} dépensés sur ${formatMoney(summary.variablePlanned)} prévus.`}
                 testID="reste-a-depenser"
               >
                 <Text style={[styles.heroLabel, { color: c.textMuted }]}>Reste à dépenser</Text>
@@ -113,8 +113,8 @@ export default function Budgets() {
                   {formatMoney(summary.leftToSpend)}
                 </Text>
                 <Text style={[styles.heroSub, { color: c.textMuted }]}>
-                  {formatMoney(summary.variableConsumed)} dépensés sur{" "}
-                  {formatMoney(summary.variablePlanned)} (dépenses variables)
+                  {`${formatMoney(summary.variableConsumed)} dépensés sur ${formatMoney(summary.variablePlanned)} prévus`}
+                  {" (dépenses variables)"}
                 </Text>
                 {summary.unbudgeted > 0n ? (
                   <Text style={[styles.heroSub, { color: c.warning }]}>
@@ -183,7 +183,7 @@ function BudgetRow({ line }: { line: BudgetLine }) {
   const percent = divideRoundHalfEven(line.consumedBp, 100n);
   const status = statusInfo(line, c);
   const label = [
-    `${line.name} : ${formatMoney(line.consumed)} consommés sur ${formatMoney(line.available)} disponibles`,
+    `${line.name} : ${formatMoney(line.consumed)} dépensés sur ${formatMoney(line.available)} prévus`,
     `${percent} %`,
     line.remaining >= 0n ? `reste ${formatMoney(line.remaining)}` : null,
     status.spoken,
@@ -210,8 +210,8 @@ function BudgetRow({ line }: { line: BudgetLine }) {
       </View>
       <ProgressBar basisPoints={line.consumedBp} color={status.color} />
       <View style={styles.rowTop}>
-        <Text style={[styles.figures, { color: c.textMuted }]}>
-          {formatMoney(line.consumed)} / {formatMoney(line.available)}
+        <Text style={[styles.figures, styles.flex, { color: c.textMuted }]}>
+          {`${formatMoney(line.consumed)} dépensés sur ${formatMoney(line.available)} prévus`}
         </Text>
         {status.text ? (
           <Text style={[styles.status, { color: status.color }]}>
@@ -230,6 +230,7 @@ function BudgetRow({ line }: { line: BudgetLine }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  flex: { flex: 1 },
   content: { paddingHorizontal: spacing[5], paddingBottom: spacing[8], gap: spacing[2] },
   monthNav: {
     flexDirection: "row",

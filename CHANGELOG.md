@@ -6,6 +6,13 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Phase 4 — Application mobile (Expo) :
+  - ajout rapide d'une dépense en 3 gestes (montant au pavé, catégorie récente, enregistré), avec annulation ;
+  - soldes et patrimoine, budgets du mois avec reste à dépenser, dernières transactions avec modification simple et suppression annulable ;
+  - verrouillage biométrique facultatif et écran de confidentialité ;
+  - synchronisation avec le Web : rafraîchissement au retour dans l'app, tirer pour rafraîchir, bandeau hors ligne ;
+  - aperçu web de l'app testé par Playwright en CI (5 parcours) ;
+  - ADR 0008 (proposé) : styles natifs, biométrie, aperçu web.
 - Phase 1 — Analyse et conception : architecture, ADR 0001-0007, modèle de données, spécifications fonctionnelles, backlog, roadmap, registre des risques, questions à arbitrer.
 - Analyse du fichier « Maîtrise Budget.xlsx ».
 - Équipe de 11 agents Claude Code (`.claude/agents/`) et organisation (`docs/agents.md`, `CLAUDE.md`).

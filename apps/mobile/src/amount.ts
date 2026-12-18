@@ -26,9 +26,12 @@ export function pressKey(current: string, key: KeypadKey): string {
 
 export type AmountCheck = { ok: true; cents: Cents } | { ok: false; message: string };
 
-/** Montant strictement positif exigé (une transaction n'est jamais nulle). */
+/**
+ * Montant strictement positif exigé (une transaction n'est jamais nulle).
+ * Accepte la virgule comme le point (clavier décimal du système), y compris en fin de saisie (« 12, »).
+ */
 export function checkAmount(text: string): AmountCheck {
-  const cleaned = text.trim().replace(/,$/, "");
+  const cleaned = text.trim().replace(/[,.]$/, "").replace(".", ",");
   if (cleaned === "") return { ok: false, message: "Saisis un montant." };
   let cents: Cents;
   try {
@@ -40,6 +43,12 @@ export function checkAmount(text: string): AmountCheck {
   }
   if (cents <= 0n) return { ok: false, message: "Le montant doit être supérieur à 0 €." };
   return { ok: true, cents };
+}
+
+/** Saisie en cours → centimes (0 si vide ou invalide), pour l'affichage. */
+export function inputToCents(text: string): Cents {
+  const checked = checkAmount(text);
+  return checked.ok ? checked.cents : 0n;
 }
 
 /** Centimes → texte modifiable « 1234,50 » (sans séparateur de milliers). */

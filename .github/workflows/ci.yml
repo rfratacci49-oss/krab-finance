@@ -107,8 +107,9 @@ jobs:
           # Next.js exige NODE_ENV=production pour build/start.
           NODE_ENV=development pnpm --filter @krab/api start &
           pnpm --filter @krab/web start &
-          npx --yes serve@14 -s apps/mobile/dist -l 8081 &
-          npx --yes wait-on@8 http://localhost:3001/health http://localhost:3000/connexion http://localhost:8081
+          # Outils figés dans le lockfile (e2e/package.json), pas de téléchargement à la volée.
+          pnpm --filter @krab/e2e exec serve -s ../apps/mobile/dist -l 8081 &
+          pnpm --filter @krab/e2e exec wait-on http://localhost:3001/health http://localhost:3000/connexion http://localhost:8081
       - run: pnpm --filter @krab/e2e e2e
 
   audit:

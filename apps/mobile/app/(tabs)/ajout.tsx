@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type KeypadKey, checkAmount, displayAmountInput, pressKey } from "@/amount";
+import { type KeypadKey, centsToInput, checkAmount, inputToCents, pressKey } from "@/amount";
 import { categoryPath, categoryTree, rankRecentCategories } from "@/categories";
 import { Button } from "@/components/Button";
 import { CategoryGrid } from "@/components/CategoryGrid";
@@ -32,6 +32,7 @@ import type { Account, Category } from "@/types";
 type Kind = "expense" | "income";
 
 interface Saved {
+  id: string;
   type: Kind;
   amount: bigint;
   label: string;
@@ -54,10 +55,15 @@ function defaultAccount(accounts: readonly Account[], lastId: string | null) {
   );
 }
 
+/** Délai pendant lequel l'ajout peut être annulé depuis la confirmation. */
+const UNDO_MS = 10_000;
+
 /**
- * US-8.2 : ajout rapide en 3 gestes.
- * 1. montant au pavé numérique ; 2. catégorie ; 3. « Enregistrer ».
- * Compte, date, libellé et type (revenu) restent modifiables via « Options ».
+ * US-8.2 / parcours P1 : ajout rapide en 3 gestes.
+ * 1. « + » ; 2. montant au pavé numérique ; 3. toucher une catégorie « Récentes » → enregistré.
+ * La grille complète (ou les options dépliées) garde le choix puis « Enregistrer ».
+ * Une confirmation propose « Annuler » pendant 10 s (suppression de la transaction créée).
+ * Compte, date, libellé et type (revenu) restent modifiables via « Plus d'options ».
  */
 export default function QuickAdd() {
   const c = useTheme();
@@ -81,6 +87,7 @@ export default function QuickAdd() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     void getItem(STORAGE_KEYS.lastAccountId)
@@ -88,12 +95,18 @@ export default function QuickAdd() {
       .catch(() => undefined);
   }, []);
 
-  // La confirmation disparaît d'elle-même après quelques secondes.
+  // La confirmation (et son « Annuler ») disparaît d'elle-même après 10 s.
   useEffect(() => {
     if (!saved) return;
-    const t = setTimeout(() => setSaved(null), 6_000);
+    const t = setTimeout(() => setSaved(null), UNDO_MS);
     return () => clearTimeout(t);
   }, [saved]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4_000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const accountList = useMemo(() => accounts.data ?? [], [accounts.data]);
   const categoryList = useMemo(() => categories.data ?? [], [categories.data]);
@@ -124,10 +137,13 @@ export default function QuickAdd() {
   }, [saved, savedBudget.data, categoryList]);
 
   const create = useMutation(trpc.transaction.create.mutationOptions());
+  const remove = useMutation(trpc.transaction.delete.mutationOptions());
+  const amountCents = inputToCents(amount);
 
   function onKey(key: KeypadKey) {
     setError(null);
     setSaved(null);
+    setNotice(null);
     setAmount((current) => pressKey(current, key));
   }
 
@@ -137,9 +153,33 @@ export default function QuickAdd() {
     setCategoryId(null);
   }
 
-  function selectCategory(cat: Category) {
+  /** Toucher une récente avec un montant saisi (options repliées) enregistre aussitôt : 3e geste. */
+  function selectCategory(cat: Category, source: "recent" | "grid") {
     setError(null);
     setCategoryId(cat.id);
+    if (source === "recent" && amountCents > 0n && !optionsOpen) save(cat);
+  }
+
+  function undo() {
+    if (!saved || remove.isPending) return;
+    const undone = saved;
+    remove.mutate(
+      { id: undone.id },
+      {
+        onSuccess: () => {
+          setSaved(null);
+          // Le montant revient pour corriger la catégorie ou la saisie si besoin.
+          setAmount(centsToInput(undone.amount));
+          setType(undone.type);
+          setCategoryId(null);
+          const message = `${undone.type === "expense" ? "Dépense" : "Revenu"} de ${formatMoney(undone.amount)} annulé${undone.type === "expense" ? "e" : ""}`;
+          setNotice(message);
+          AccessibilityInfo.announceForAccessibility(message);
+          void invalidate();
+        },
+        onError: (e) => fail(errorMessage(e, "L'annulation a échoué. Réessaie.")),
+      },
+    );
   }
 
   function reset() {
@@ -158,14 +198,14 @@ export default function QuickAdd() {
     AccessibilityInfo.announceForAccessibility(message);
   }
 
-  function save() {
+  function save(chosen: Category | null = category) {
+    if (create.isPending) return;
     const checked = checkAmount(amount);
     if (!checked.ok) return fail(checked.message);
     if (!account) return fail("Aucun compte disponible : ajoute un compte depuis le Web.");
-    if (!category && tree.length > 0) return fail("Choisis une catégorie.");
+    if (!chosen && tree.length > 0) return fail("Choisis une catégorie.");
     if (!isValidIsoDate(date)) return fail("Date invalide (AAAA-MM-JJ).");
-    const finalLabel =
-      label.trim() || category?.name || (type === "expense" ? "Dépense" : "Revenu");
+    const finalLabel = label.trim() || chosen?.name || (type === "expense" ? "Dépense" : "Revenu");
     if (finalLabel.length > 140) return fail("Le libellé est trop long (140 caractères au plus).");
 
     const usedAccountId = account.id;
@@ -176,18 +216,20 @@ export default function QuickAdd() {
         amount: checked.cents,
         date,
         label: finalLabel,
-        categoryId: category?.id ?? null,
+        categoryId: chosen?.id ?? null,
       },
       {
-        onSuccess: () => {
+        onSuccess: (created) => {
           haptic(Haptics.NotificationFeedbackType.Success);
           const message = `${type === "expense" ? "Dépense" : "Revenu"} de ${formatMoney(checked.cents)} enregistré${type === "expense" ? "e" : ""}`;
           AccessibilityInfo.announceForAccessibility(message);
+          setNotice(null);
           setSaved({
+            id: created.id,
             type,
             amount: checked.cents,
             label: finalLabel,
-            categoryId: category?.id ?? null,
+            categoryId: chosen?.id ?? null,
             month: monthKeyOf(date),
           });
           setLastAccountId(usedAccountId);
@@ -245,13 +287,25 @@ export default function QuickAdd() {
             accessibilityLiveRegion="polite"
             testID="confirmation"
           >
-            <Text style={[styles.confirmTitle, { color: c.income }]}>
-              ✓ {saved.type === "expense" ? "Dépense" : "Revenu"} de {formatMoney(saved.amount)}{" "}
-              enregistré{saved.type === "expense" ? "e" : ""}
-            </Text>
-            <Text style={[styles.confirmText, { color: c.textMuted }]} numberOfLines={1}>
-              {saved.label}
-            </Text>
+            <View style={styles.confirmTop}>
+              <View style={styles.flex}>
+                <Text style={[styles.confirmTitle, { color: c.income }]}>
+                  ✓ {saved.type === "expense" ? "Dépense" : "Revenu"} de {formatMoney(saved.amount)}{" "}
+                  enregistré{saved.type === "expense" ? "e" : ""}
+                </Text>
+                <Text style={[styles.confirmText, { color: c.textMuted }]} numberOfLines={1}>
+                  {saved.label}
+                </Text>
+              </View>
+              <Button
+                label="Annuler"
+                variant="ghost"
+                onPress={undo}
+                loading={remove.isPending}
+                accessibilityLabel={`Annuler l'ajout de ${formatMoney(saved.amount)}`}
+                testID="annuler-ajout"
+              />
+            </View>
             {savedLine ? (
               <Text
                 style={[
@@ -268,16 +322,29 @@ export default function QuickAdd() {
           </View>
         ) : null}
 
+        {notice ? (
+          <Text
+            style={[styles.notice, { color: c.textMuted }]}
+            accessibilityLiveRegion="polite"
+            testID="ajout-annule"
+          >
+            {notice}
+          </Text>
+        ) : null}
+
         <View
           style={styles.amountBox}
           accessible
           accessibilityRole="text"
-          accessibilityLabel={`Montant : ${amount ? displayAmountInput(amount) : "0"} euros`}
+          accessibilityLabel={`Montant ${type === "expense" ? "de la dépense" : "du revenu"} : ${formatMoney(amountCents)}`}
           testID="montant"
         >
-          <Text style={[styles.amountText, { color: amount ? amountColor : c.textMuted }]}>
-            {amount ? (type === "expense" ? "−" : "+") : ""}
-            {displayAmountInput(amount)} €
+          <Text
+            style={[styles.amountText, { color: amountCents > 0n ? amountColor : c.textMuted }]}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+          >
+            {formatMoney(amountCents)}
           </Text>
         </View>
 
@@ -294,7 +361,7 @@ export default function QuickAdd() {
         <Pressable
           onPress={() => setOptionsOpen((o) => !o)}
           accessibilityRole="button"
-          accessibilityLabel={`Options : ${summary}`}
+          accessibilityLabel={`Plus d'options : ${summary}`}
           accessibilityHint="Modifier le compte, la date, le libellé ou le type"
           accessibilityState={{ expanded: optionsOpen }}
           testID="options"
@@ -303,7 +370,9 @@ export default function QuickAdd() {
           <Text style={[styles.optionsText, { color: c.text }]} numberOfLines={1}>
             {summary}
           </Text>
-          <Text style={{ color: c.textMuted }}>{optionsOpen ? "▴" : "▾"}</Text>
+          <Text style={[styles.optionsMore, { color: c.primary }]}>
+            {optionsOpen ? "Moins d'options ▴" : "Plus d'options ▾"}
+          </Text>
         </Pressable>
 
         {optionsOpen ? (
@@ -411,7 +480,9 @@ export default function QuickAdd() {
         <Button
           label={category ? `Enregistrer · ${categoryPath(category, categoryList)}` : "Enregistrer"}
           accessibilityLabel={`Enregistrer ${type === "expense" ? "la dépense" : "le revenu"}`}
-          onPress={save}
+          accessibilityHint={amountCents > 0n ? undefined : "Saisis d'abord un montant"}
+          onPress={() => save()}
+          disabled={amountCents === 0n}
           loading={create.isPending}
           testID="enregistrer"
         />
@@ -422,9 +493,12 @@ export default function QuickAdd() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  flex: { flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { padding: spacing[4], gap: spacing[3] },
   confirm: { borderWidth: 1, borderRadius: radius.lg, padding: spacing[3], gap: 2 },
+  confirmTop: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
+  notice: { textAlign: "center", fontSize: fontSize.sm },
   confirmTitle: { fontSize: fontSize.base, fontWeight: "700" },
   confirmText: { fontSize: fontSize.sm },
   amountBox: { alignItems: "center", paddingVertical: spacing[1] },
@@ -440,6 +514,7 @@ const styles = StyleSheet.create({
     gap: spacing[2],
   },
   optionsText: { flex: 1, fontSize: fontSize.sm },
+  optionsMore: { fontSize: fontSize.sm, fontWeight: "600" },
   options: { borderWidth: 1, borderRadius: radius.md, padding: spacing[3], gap: spacing[2] },
   optionLabel: { fontSize: fontSize.xs, fontWeight: "600", textTransform: "uppercase" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },

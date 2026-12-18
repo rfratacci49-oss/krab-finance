@@ -2,17 +2,18 @@ import { useTRPC } from "@krab/api-client";
 import { abs, formatMoney } from "@krab/domain";
 import { transactionUpdateInput } from "@krab/validation";
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { centsToInput, checkAmount } from "@/amount";
 import { categoryPath, categoryTree } from "@/categories";
-import { formatDate, isValidIsoDate } from "@/dates";
+import { addDays, formatDate, isValidIsoDate, todayIso } from "@/dates";
 import { errorMessage } from "@/errors";
 import { useInvalidateFinance } from "@/invalidate";
 import { fontSize, minTouchTarget, radius, spacing, useTheme } from "@/theme";
 import type { Account, Category, TransactionItem } from "@/types";
 import { Button } from "./Button";
+import { CategoryGrid } from "./CategoryGrid";
 import { Chip } from "./Chip";
 
 export const TYPE_LABELS: Record<TransactionItem["type"], string> = {
@@ -56,14 +57,68 @@ export function TransactionSheet({
 }: Props) {
   const c = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const editable = isSimplyEditable(tx);
+
+  // « Annuler » : confirmation seulement s'il y a des modifications non enregistrées.
+  function requestClose() {
+    if (dirty) setConfirmingDiscard(true);
+    else onClose();
+  }
+
+  const deleteSection = (
+    <>
+      <View style={[styles.separator, { backgroundColor: c.border }]} />
+      {confirming ? (
+        <View
+          style={[styles.confirm, { borderColor: c.danger, backgroundColor: c.surface }]}
+          accessibilityRole="alert"
+        >
+          <Text style={[styles.confirmTitle, { color: c.text }]}>
+            Supprimer {tx.type === "transfer" ? "ce transfert" : "cette transaction"} ?
+          </Text>
+          <Text style={{ color: c.textMuted }}>
+            {tx.type === "transfer"
+              ? "Les deux mouvements du transfert seront supprimés. Tu pourras annuler juste après."
+              : "Soldes et budgets seront recalculés. Tu pourras annuler juste après."}
+          </Text>
+          <View style={styles.confirmButtons}>
+            <Button
+              label="Garder"
+              variant="secondary"
+              onPress={() => setConfirming(false)}
+              style={styles.flex}
+              testID="annuler-suppression"
+            />
+            <Button
+              label="Supprimer"
+              variant="danger"
+              loading={deleting}
+              onPress={() => onDelete(tx)}
+              style={styles.flex}
+              testID="confirmer-suppression"
+            />
+          </View>
+        </View>
+      ) : (
+        <Button
+          label="Supprimer"
+          variant="secondary"
+          onPress={() => setConfirming(true)}
+          accessibilityHint="Demande une confirmation"
+          testID="supprimer"
+        />
+      )}
+    </>
+  );
 
   return (
     <Modal
       visible
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={requestClose}
       testID="fiche-transaction"
     >
       <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
@@ -71,57 +126,55 @@ export function TransactionSheet({
           <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
             {editable ? "Modifier la transaction" : TYPE_LABELS[tx.type]}
           </Text>
-          <Button label="Fermer" variant="ghost" onPress={onClose} testID="fermer-fiche" />
+          <Button
+            label={editable ? "Annuler" : "Fermer"}
+            variant="ghost"
+            onPress={requestClose}
+            accessibilityHint={dirty ? "Demande une confirmation" : undefined}
+            testID="fermer-fiche"
+          />
         </View>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {editable ? (
-            <EditForm tx={tx} categories={categories} onSaved={onSaved} />
-          ) : (
-            <ReadOnly tx={tx} accounts={accounts} categories={categories} />
-          )}
-
-          <View style={[styles.separator, { backgroundColor: c.border }]} />
-          {confirming ? (
-            <View
-              style={[styles.confirm, { borderColor: c.danger, backgroundColor: c.surface }]}
-              accessibilityRole="alert"
-            >
-              <Text style={[styles.confirmTitle, { color: c.text }]}>
-                Supprimer {tx.type === "transfer" ? "ce transfert" : "cette transaction"} ?
-              </Text>
-              <Text style={{ color: c.textMuted }}>
-                {tx.type === "transfer"
-                  ? "Les deux mouvements du transfert seront supprimés. Tu pourras annuler juste après."
-                  : "Soldes et budgets seront recalculés. Tu pourras annuler juste après."}
-              </Text>
-              <View style={styles.confirmButtons}>
-                <Button
-                  label="Garder"
-                  variant="secondary"
-                  onPress={() => setConfirming(false)}
-                  style={styles.flex}
-                  testID="annuler-suppression"
-                />
-                <Button
-                  label="Supprimer"
-                  variant="danger"
-                  loading={deleting}
-                  onPress={() => onDelete(tx)}
-                  style={styles.flex}
-                  testID="confirmer-suppression"
-                />
-              </View>
+        {confirmingDiscard ? (
+          <View
+            style={[styles.discard, { borderColor: c.warning, backgroundColor: c.surface }]}
+            accessibilityRole="alert"
+            testID="confirmation-abandon"
+          >
+            <Text style={[styles.confirmTitle, { color: c.text }]}>
+              Abandonner les modifications ?
+            </Text>
+            <View style={styles.confirmButtons}>
+              <Button
+                label="Continuer"
+                variant="secondary"
+                onPress={() => setConfirmingDiscard(false)}
+                style={styles.flex}
+                testID="continuer-modification"
+              />
+              <Button
+                label="Abandonner"
+                variant="danger"
+                onPress={onClose}
+                style={styles.flex}
+                testID="abandonner-modification"
+              />
             </View>
-          ) : (
-            <Button
-              label="Supprimer"
-              variant="secondary"
-              onPress={() => setConfirming(true)}
-              accessibilityHint="Demande une confirmation"
-              testID="supprimer"
-            />
-          )}
-        </ScrollView>
+          </View>
+        ) : null}
+        {editable ? (
+          <EditForm
+            tx={tx}
+            categories={categories}
+            onSaved={onSaved}
+            onDirtyChange={setDirty}
+            footer={deleteSection}
+          />
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            <ReadOnly tx={tx} accounts={accounts} categories={categories} />
+            {deleteSection}
+          </ScrollView>
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -194,32 +247,54 @@ function EditForm({
   tx,
   categories,
   onSaved,
+  onDirtyChange,
+  footer,
 }: {
   tx: TransactionItem & { type: EditableType };
   categories: readonly Category[];
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+  /** Contenu affiché en fin de défilement (suppression). */
+  footer: ReactNode;
 }) {
   const c = useTheme();
   const trpc = useTRPC();
   const invalidate = useInvalidateFinance();
   const split = tx.splits[0];
-  const [amount, setAmount] = useState(centsToInput(tx.amount));
+  const initialAmount = centsToInput(tx.amount);
+  const initialCategoryId = split?.categoryId ?? null;
+  const [amount, setAmount] = useState(initialAmount);
   const [label, setLabel] = useState(tx.label);
   const [date, setDate] = useState(tx.date);
-  const [categoryId, setCategoryId] = useState<string | null>(split?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [error, setError] = useState<string | null>(null);
 
   const kind = tx.type === "income" ? "income" : "expense";
   const tree = useMemo(() => categoryTree(categories, kind), [categories, kind]);
   const update = useMutation(trpc.transaction.update.mutationOptions());
 
+  const dirty =
+    amount !== initialAmount ||
+    label !== tx.label ||
+    date !== tx.date ||
+    categoryId !== initialCategoryId;
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+
+  const today = todayIso();
+  const quickDates = [
+    { iso: today, label: "Aujourd'hui" },
+    { iso: addDays(today, -1), label: "Hier" },
+    { iso: addDays(today, -2), label: "Avant-hier" },
+  ];
+  const dateValid = isValidIsoDate(date);
+
   function save() {
     setError(null);
     const checked = checkAmount(amount);
     if (!checked.ok) return setError(checked.message);
-    if (!isValidIsoDate(date)) return setError("Date invalide (AAAA-MM-JJ).");
+    if (!dateValid) return setError("Date invalide (AAAA-MM-JJ).");
     // Les champs non modifiables sur mobile sont repris tels quels.
-    const payload = {
+    const parsed = transactionUpdateInput.safeParse({
       id: tx.id,
       type: tx.type,
       accountId: tx.accountId,
@@ -235,10 +310,10 @@ function EditForm({
       status: tx.status,
       isExceptional: tx.isExceptional,
       note: tx.note,
-    };
-    const parsed = transactionUpdateInput.safeParse(payload);
+    });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Saisie invalide.");
-    update.mutate(payload, {
+    // Données validées (et normalisées) par le schéma partagé : c'est elles qu'on envoie.
+    update.mutate(parsed.data, {
       onSuccess: async () => {
         await invalidate();
         onSaved();
@@ -252,76 +327,100 @@ function EditForm({
     { borderColor: c.border, color: c.text, backgroundColor: c.surface },
   ];
   return (
-    <View style={styles.form} testID="formulaire-transaction">
-      <Text style={[styles.fieldLabel, { color: c.textMuted }]}>
-        {TYPE_LABELS[tx.type]} · montant en euros
-      </Text>
-      <TextInput
-        value={amount}
-        onChangeText={setAmount}
-        keyboardType="decimal-pad"
-        accessibilityLabel="Montant en euros"
-        testID="champ-montant"
-        style={input}
-      />
-      <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Libellé</Text>
-      <TextInput
-        value={label}
-        onChangeText={setLabel}
-        maxLength={140}
-        accessibilityLabel="Libellé"
-        testID="champ-libelle"
-        style={input}
-      />
-      <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date (AAAA-MM-JJ)</Text>
-      <TextInput
-        value={date}
-        onChangeText={setDate}
-        maxLength={10}
-        autoCorrect={false}
-        accessibilityLabel="Date, au format année-mois-jour"
-        testID="champ-date"
-        style={input}
-      />
-      <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Catégorie</Text>
-      <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Catégorie">
-        <Chip
-          label="Sans catégorie"
-          selected={categoryId === null}
-          onPress={() => setCategoryId(null)}
-          testID="fiche-categorie-aucune"
-        />
-        {tree.flatMap(({ parent, children }) => [
-          <Chip
-            key={parent.id}
-            label={parent.name}
-            selected={categoryId === parent.id}
-            onPress={() => setCategoryId(parent.id)}
-            testID={`fiche-categorie-${parent.name}`}
-          />,
-          ...children.map((child) => (
-            <Chip
-              key={child.id}
-              label={`${parent.name} › ${child.name}`}
-              selected={categoryId === child.id}
-              onPress={() => setCategoryId(child.id)}
-              testID={`fiche-categorie-${child.name}`}
+    <>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.form} testID="formulaire-transaction">
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>
+            {TYPE_LABELS[tx.type]} · montant
+          </Text>
+          <View style={[styles.suffixed, { borderColor: c.border, backgroundColor: c.surface }]}>
+            <TextInput
+              value={amount}
+              onChangeText={setAmount}
+              keyboardType="decimal-pad"
+              accessibilityLabel="Montant en euros"
+              testID="champ-montant"
+              style={[styles.suffixedInput, { color: c.text }]}
             />
-          )),
-        ])}
+            <Text style={[styles.suffix, { color: c.textMuted }]} accessibilityElementsHidden>
+              €
+            </Text>
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Libellé</Text>
+          <TextInput
+            value={label}
+            onChangeText={setLabel}
+            maxLength={140}
+            accessibilityLabel="Libellé"
+            testID="champ-libelle"
+            style={input}
+          />
+
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date</Text>
+          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Date">
+            {quickDates.map((d, i) => (
+              <Chip
+                key={d.iso}
+                label={d.label}
+                selected={date === d.iso}
+                onPress={() => setDate(d.iso)}
+                testID={`fiche-date-${i}`}
+              />
+            ))}
+          </View>
+          <TextInput
+            value={date}
+            onChangeText={setDate}
+            maxLength={10}
+            autoCorrect={false}
+            placeholder="AAAA-MM-JJ"
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel="Date, au format année-mois-jour"
+            testID="champ-date"
+            style={input}
+          />
+          <Text
+            style={[styles.dateHint, { color: dateValid ? c.textMuted : c.danger }]}
+            testID="date-en-clair"
+          >
+            {dateValid ? formatDate(date) : "Date invalide : format AAAA-MM-JJ"}
+          </Text>
+
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Catégorie</Text>
+          <View style={styles.chips}>
+            <Chip
+              label="Sans catégorie"
+              selected={categoryId === null}
+              onPress={() => setCategoryId(null)}
+              testID="fiche-categorie-aucune"
+            />
+          </View>
+          <CategoryGrid
+            recent={[]}
+            tree={tree}
+            all={categories}
+            selectedId={categoryId}
+            onSelect={(cat) => setCategoryId(cat.id)}
+            idPrefix="fiche-"
+          />
+        </View>
+        {footer}
+      </ScrollView>
+      <View style={[styles.bottom, { borderColor: c.border, backgroundColor: c.background }]}>
+        {error ? (
+          <Text style={[styles.error, { color: c.danger }]} accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+        <Button
+          label="Enregistrer les modifications"
+          onPress={save}
+          loading={update.isPending}
+          testID="enregistrer-modification"
+        />
       </View>
-      {error ? (
-        <Text style={[styles.error, { color: c.danger }]} accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-      <Button
-        label="Enregistrer les modifications"
-        onPress={save}
-        loading={update.isPending}
-        testID="enregistrer-modification"
-      />
-    </View>
+    </>
   );
 }
 
@@ -355,6 +454,37 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
+  suffixed: {
+    minHeight: minTouchTarget + 4,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing[3],
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[2],
+  },
+  suffixedInput: {
+    flex: 1,
+    minHeight: minTouchTarget + 2,
+    fontSize: fontSize.base,
+    fontVariant: ["tabular-nums"],
+  },
+  suffix: { fontSize: fontSize.base, fontWeight: "600" },
+  dateHint: { fontSize: fontSize.sm },
+  discard: {
+    margin: spacing[3],
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing[3],
+    gap: spacing[2],
+  },
+  bottom: {
+    paddingHorizontal: spacing[5],
+    paddingTop: spacing[2],
+    paddingBottom: spacing[3],
+    gap: spacing[2],
+    borderTopWidth: 1,
+  },
   error: { fontSize: fontSize.sm, fontWeight: "600" },
   confirm: { borderWidth: 1, borderRadius: radius.md, padding: spacing[4], gap: spacing[3] },
   confirmTitle: { fontSize: fontSize.base, fontWeight: "700" },
