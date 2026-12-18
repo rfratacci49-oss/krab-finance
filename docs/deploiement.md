@@ -131,9 +131,9 @@ Un export par mois est une bonne habitude.
 | Connecté puis aussitôt renvoyé vers la connexion                | `NEXT_PUBLIC_API_URL` n'est pas l'adresse du site. Corrige-la puis **Redeploy** (cette variable est lue au build).                           |
 | « Trop de tentatives »                                          | Limitation anti-force brute (5 essais par minute). Attends une minute.                                                                       |
 
-## Pour aller plus loin (non fait)
+## Pour aller plus loin
 
 - **Nom de domaine personnel** (environ 10 € par an) : **Settings → Domains → Add**, puis mettre à jour les 3 adresses des variables.
-- **Application mobile native** : l'app Expo peut pointer sur l'adresse en ligne (`EXPO_PUBLIC_API_URL`). Sa distribution (EAS Build, stores) est une étape à part.
+- **Application Android** : voir [`installation-android.md`](installation-android.md) (APK gratuit, sans Play Store).
 - **Fermer les inscriptions** une fois ton compte créé.
 - **Emails** (réinitialisation du mot de passe) : Resend ou Brevo ont un quota gratuit, à brancher le jour où l'application en envoie.

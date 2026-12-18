@@ -1,0 +1,51 @@
+# Fabrique l'APK Android de Krab Finance sur les serveurs d'Expo (EAS Build, offre gratuite).
+# Lancement manuel uniquement : onglet Actions → « APK Android » → Run workflow.
+# Guide : docs/installation-android.md
+name: APK Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Adresse du site en ligne (vide = variable KRAB_API_URL du dépôt)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Lancer la fabrication sur Expo
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      API_URL: ${{ inputs.api_url || vars.KRAB_API_URL }}
+    steps:
+      - name: Vérifier la configuration
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::Secret EXPO_TOKEN manquant (voir docs/installation-android.md, étape 2)"; exit 1; fi
+          case "$API_URL" in
+            https://*) ;;
+            *) echo "::error::Adresse du site manquante ou pas en https : variable KRAB_API_URL (voir docs/installation-android.md, étape 3)"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Adresse de l'API intégrée à l'appli
+        working-directory: apps/mobile
+        run: |
+          jq --arg url "${API_URL%/}" '.build.apk.env.EXPO_PUBLIC_API_URL = $url' eas.json > eas.tmp.json
+          mv eas.tmp.json eas.json
+      - name: Lier le projet Expo (créé au premier lancement)
+        working-directory: apps/mobile
+        run: npx --yes eas-cli@28.5.0 init --non-interactive --force
+      - name: Fabriquer l'APK
+        working-directory: apps/mobile
+        run: npx --yes eas-cli@28.5.0 build --platform android --profile apk --non-interactive --no-wait
