@@ -11,6 +11,8 @@
  * fournies par le client (https://vercel.com/docs/headers/request-headers#x-forwarded-for). On lit
  * donc X-Real-IP, uniquement quand la plateforme est bien Vercel (variable VERCEL=1, posée par
  * Vercel). Ailleurs, l'adresse reste inconnue (`null`) plutôt que de croire un en-tête falsifiable.
+ * Attention : `vercel dev` en local pose aussi VERCEL=1 ; l'en-tête y est alors falsifiable (sans
+ * impact en production).
  *
  * Module Node (via app.ts) : ne pas l'importer depuis un fichier atteint par le type AppRouter.
  */

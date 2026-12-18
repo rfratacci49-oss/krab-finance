@@ -51,7 +51,8 @@ La pull request « Mise en ligne gratuite » doit être fusionnée dans `main` :
    - **Désactive « Connection pooling »** (l'adresse ne doit pas contenir `-pooler`).
    - Copie la chaîne de connexion. Elle ressemble à :
      `postgresql://neondb_owner:xxxxx@ep-nom-12345.eu-central-1.aws.neon.tech/neondb?sslmode=require`
-5. Garde-la de côté (dans un gestionnaire de mots de passe idéalement) : c'est ta variable **`DATABASE_URL`**.
+5. **Dans cette chaîne, remplace `sslmode=require` par `sslmode=verify-full`** (garde le reste, y compris un éventuel `&channel_binding=require`). Avec `require`, la connexion est chiffrée mais le certificat de Neon n'est pas vérifié ; `verify-full` le vérifie.
+6. Garde-la de côté (dans un gestionnaire de mots de passe idéalement) : c'est ta variable **`DATABASE_URL`**.
 
 > Ne colle jamais cette chaîne dans un fichier du dépôt ni dans une conversation : elle donne un accès complet à la base.
 
@@ -86,7 +87,7 @@ Garde le résultat de côté : c'est ta variable **`BETTER_AUTH_SECRET`**. Si tu
    | `TRUSTED_ORIGINS`     | `https://krab-finance.vercel.app,krabfinance://` |
    | `NEXT_PUBLIC_API_URL` | `https://krab-finance.vercel.app`                |
 
-   Pas de `/` à la fin des adresses.
+   Pas de `/` à la fin des adresses. Une fois le projet créé, dans **Settings → Environment Variables**, limite `DATABASE_URL` et `BETTER_AUTH_SECRET` à l'environnement **Production** et marque-les **Sensitive** (valeur masquée, non relisible).
 
 5. Clique sur **Deploy**. Le premier déploiement prend 2 à 4 minutes : il crée aussi les tables dans la base.
 
