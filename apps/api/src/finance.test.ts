@@ -861,8 +861,26 @@ suite("scénario financier", () => {
       const [listed] = await u.api.project.list();
       expect(listed!.target).toBe(38000n);
 
+      // Une règle récurrente rattachée à la dépense prévue ne doit pas se mettre en pause.
+      await u.api.recurring.create({
+        rule: { freq: "MONTHLY", byMonthDay: 10 },
+        startDate: "2026-03-01",
+        template: {
+          type: "expense",
+          accountId: u.cc,
+          amount: "10",
+          label: "Crédit canapé",
+          projectId: u.projectId,
+          projectCategoryId: canape.id,
+        },
+      });
+
       // Supprimer une dépense prévue baisse le budget ; son achat reste dans le projet.
       await u.api.project.deleteExpense({ id: canape.id });
+      await u.api.recurring.sync();
+      const [rule] = await u.api.recurring.list();
+      expect(rule).toMatchObject({ active: true, pausedReason: null });
+      expect(rule!.template).toMatchObject({ projectId: u.projectId, projectCategoryId: null });
       p = await u.api.project.get({ id: u.projectId });
       expect(p.target).toBe(30000n);
       expect(p.spent).toBe(10700n);

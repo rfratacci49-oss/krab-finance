@@ -15,7 +15,12 @@ import { TRPCError } from "@trpc/server";
 import type { z } from "zod";
 import { type Db, type Tx, audit, notFound, sumCents } from "./common";
 
-const { project, projectCategory, savingsGoal, transaction, transactionSplit } = schema;
+/** Ventilations (de l'utilisateur) : sous-requête de filtrage par propriétaire. */
+const userTransactions = (db: Db, userId: string) =>
+  db.select({ id: transaction.id }).from(transaction).where(eq(transaction.userId, userId));
+
+const { project, projectCategory, recurringRule, savingsGoal, transaction, transactionSplit } =
+  schema;
 
 type DbWithTx = Db & { transaction: Tx["transaction"] };
 
@@ -191,7 +196,12 @@ export async function deleteProject(db: DbWithTx, userId: string, id: string) {
     const detached = await tx
       .update(transactionSplit)
       .set({ projectId: null, projectCategoryId: null })
-      .where(eq(transactionSplit.projectId, id))
+      .where(
+        and(
+          eq(transactionSplit.projectId, id),
+          inArray(transactionSplit.transactionId, userTransactions(tx, userId)),
+        ),
+      )
       .returning({ id: transactionSplit.id });
     await tx
       .update(savingsGoal)
@@ -262,9 +272,10 @@ export async function updatePlannedExpense(
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.amount !== undefined ? { planned: input.amount } : {}),
     })
-    .where(eq(projectCategory.id, input.id))
+    .where(and(eq(projectCategory.id, input.id), isNull(projectCategory.deletedAt)))
     .returning();
-  return updated!;
+  if (!updated) throw notFound("Dépense prévue");
+  return updated;
 }
 
 /**
@@ -272,8 +283,8 @@ export async function updatePlannedExpense(
  * étaient rattachées restent affectées au projet, « hors dépense prévue ».
  */
 export async function deletePlannedExpense(db: DbWithTx, userId: string, id: string) {
-  const row = await findPlannedExpense(db, userId, id);
   return db.transaction(async (tx) => {
+    const row = await findPlannedExpense(tx, userId, id);
     await tx
       .update(projectCategory)
       .set({ deletedAt: new Date() })
@@ -281,7 +292,39 @@ export async function deletePlannedExpense(db: DbWithTx, userId: string, id: str
     await tx
       .update(transactionSplit)
       .set({ projectCategoryId: null })
-      .where(eq(transactionSplit.projectCategoryId, row.id));
+      .where(
+        and(
+          eq(transactionSplit.projectCategoryId, row.id),
+          inArray(transactionSplit.transactionId, userTransactions(tx, userId)),
+        ),
+      );
+    await detachFromRecurringTemplates(tx, userId, row.id);
     return { id: row.id, deleted: true as const };
   });
+}
+
+/**
+ * Les modèles des règles récurrentes qui visaient la dépense prévue la perdent (le projet reste) :
+ * sans cela, la règle se mettrait en pause à la génération suivante.
+ */
+async function detachFromRecurringTemplates(tx: Db, userId: string, expenseId: string) {
+  const rules = await tx
+    .select({ id: recurringRule.id, template: recurringRule.template })
+    .from(recurringRule)
+    .where(and(eq(recurringRule.userId, userId), isNull(recurringRule.deletedAt)));
+  const strip = (o: Record<string, unknown>) =>
+    o.projectCategoryId === expenseId ? { ...o, projectCategoryId: null } : o;
+  for (const r of rules) {
+    if (!r.template || typeof r.template !== "object") continue;
+    const t = r.template as Record<string, unknown>;
+    const next = strip({
+      ...t,
+      ...(Array.isArray(t.splits)
+        ? { splits: (t.splits as Record<string, unknown>[]).map(strip) }
+        : {}),
+    });
+    if (JSON.stringify(next) !== JSON.stringify(t)) {
+      await tx.update(recurringRule).set({ template: next }).where(eq(recurringRule.id, r.id));
+    }
+  }
 }

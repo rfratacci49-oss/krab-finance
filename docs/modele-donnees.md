@@ -135,7 +135,7 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 `id`, `user_id`, `name`, `description`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `count_in_monthly_budget`, `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif), `deleted_at?`.
 Pas de budget fixe : **budget (total prévu)** = Σ `planned` des dépenses prévues non supprimées, calculé à la lecture. **Dépensé** = Σ ventilations avec `project_id` ; **restant** = prévu − dépensé ; **avancement** = dépensé / prévu.
 **Suppression** (logique) : les ventilations du projet sont détachées (`project_id` et `project_category_id` à null) et restent dans soldes, budgets et statistiques ; les objectifs d'épargne liés sont détachés ; les dépenses prévues sont supprimées logiquement.
-Migrations `0007_project_planned_expenses_data` (un ancien `target` sans dépense prévue chiffrée devient une dépense prévue « Budget global ») et `0008_project_drop_target` (suppression de `target`).
+Migrations `0007_project_planned_expenses_data` (la part d'un ancien `target` non couverte par des dépenses prévues devient une dépense prévue « Budget global ») et `0008_project_drop_target` (suppression de `target`).
 
 ### `project_category` — dépense prévue
 
