@@ -92,7 +92,7 @@ export function GoalsView() {
       onSuccess: async (g, vars) => {
         await invalidateGoals();
         toast({
-          message: vars.completed === false ? `« ${g.name} » rouvert` : `« ${g.name} » atteint`,
+          message: vars.completed === false ? `« ${g.name} » rouvert` : `« ${g.name} » terminé`,
           tone: "success",
           action: {
             label: "Annuler",
@@ -274,7 +274,7 @@ function AccountsSummary({ accounts }: { accounts: readonly GoalAccount[] }) {
         <h2 id="goals-accounts-title" className="text-sm font-semibold">
           Répartition par compte
         </h2>
-        <ul className="flex flex-col gap-1.5 text-sm" aria-label="Répartition par compte">
+        <ul className="flex flex-col gap-1.5 text-sm">
           {accounts.map((a) => (
             <li key={a.accountId} className="flex items-start gap-2">
               <Wallet className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
@@ -378,10 +378,16 @@ function GoalCard({
             Le compte lié est archivé ou supprimé : choisis un autre compte.
           </li>
         ) : null}
+        {g.state === "active" && g.status === "reached" ? (
+          <li className="flex items-start gap-1.5 text-fg-muted">
+            <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Cible couverte. Termine l&apos;objectif pour libérer sa part au profit des suivants.
+          </li>
+        ) : null}
         {g.state === "completed" ? (
           <li className="flex items-start gap-1.5 text-fg-muted">
             <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Marqué comme atteint : sa part du solde revient aux objectifs suivants.
+            Terminé : sa part du solde revient aux objectifs suivants.
           </li>
         ) : null}
         {effort ? (
@@ -459,10 +465,8 @@ function GoalCard({
               type="button"
               className={iconBtn}
               onClick={onComplete}
-              aria-label={
-                g.state === "completed" ? `Rouvrir ${g.name}` : `Marquer ${g.name} comme atteint`
-              }
-              title={g.state === "completed" ? "Rouvrir" : "Marquer comme atteint"}
+              aria-label={g.state === "completed" ? `Rouvrir ${g.name}` : `Terminer ${g.name}`}
+              title={g.state === "completed" ? "Rouvrir" : "Terminer"}
             >
               {g.state === "completed" ? (
                 <RotateCcw className="size-4" aria-hidden />

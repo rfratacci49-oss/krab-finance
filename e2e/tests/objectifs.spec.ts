@@ -60,7 +60,7 @@ test.describe("Objectifs d'épargne", () => {
     await expect(precaution).toContainText(`${eur("400,00")} sur ${eur("1 000,00")}`);
     await expect(precaution).toContainText(`Reste ${eur("600,00")}`);
     await expect(precaution).toContainText("Sans échéance");
-    await expect(page.getByRole("list", { name: "Répartition par compte" })).toContainText(
+    await expect(page.getByRole("region", { name: "Répartition par compte" })).toContainText(
       `Livret A : ${eur("1 000,00")} dont ${eur("1 000,00")} affectés, ${eur("0,00")} libres`,
     );
     // Objectif atteint : aucun virement à programmer.

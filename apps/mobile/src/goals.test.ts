@@ -36,7 +36,7 @@ describe("goalStatusText / goalStatusTone", () => {
   });
   it("associe un ton", () => {
     expect(goalStatusTone("reached")).toBe("success");
-    expect(goalStatusTone("ahead")).toBe("success");
+    expect(goalStatusTone("ahead")).toBe("primary");
     expect(goalStatusTone("behind")).toBe("warning");
     expect(goalStatusTone("no_deadline")).toBe("neutral");
   });
@@ -60,8 +60,7 @@ describe("goalProgressText", () => {
 
 describe("goalEffortText", () => {
   it("effort mensuel jusqu'au mois de la date cible", () => {
-    expect(plain(goalEffortText(base))).toBe("85,00 € / mois jusqu'en juin 2027");
-    expect(plain(goalEffortText(base, true))).toBe("85,00 € par mois jusqu'en juin 2027");
+    expect(plain(goalEffortText(base))).toBe("85,00 € par mois jusqu'en juin 2027");
   });
   it("rien sans échéance, si atteint ou sans date", () => {
     expect(goalEffortText({ monthlyEffort: null, targetDate: null })).toBeNull();
@@ -72,8 +71,12 @@ describe("goalEffortText", () => {
 
 describe("goalEstimateText", () => {
   it("formate le mois estimé", () => {
-    expect(goalEstimateText("2027-04")).toBe("Atteint vers avril 2027 au rythme actuel");
-    expect(goalEstimateText("2028-01")).toBe("Atteint vers janvier 2028 au rythme actuel");
+    expect(goalEstimateText("2027-04")).toBe(
+      "Atteinte estimée en avril 2027, au rythme de ton épargne récente",
+    );
+    expect(goalEstimateText("2028-01")).toBe(
+      "Atteinte estimée en janvier 2028, au rythme de ton épargne récente",
+    );
   });
   it("null sans estimation ou si le mois est invalide", () => {
     expect(goalEstimateText(null)).toBeNull();
@@ -97,8 +100,8 @@ describe("activeGoals", () => {
 describe("goalAccessibilityLabel", () => {
   it("donne toutes les informations", () => {
     expect(plain(goalAccessibilityLabel(base))).toBe(
-      "Objectif Voyage au Japon : 1 200,00 € sur 4 000,00 €, 30 %, En avance, " +
-        "85,00 € par mois jusqu'en juin 2027, atteint vers avril 2027 au rythme actuel, sur Livret A",
+      "Objectif Voyage au Japon : 1 200,00 € sur 4 000,00 €, En avance, " +
+        "85,00 € par mois jusqu'en juin 2027, atteinte estimée en avril 2027, au rythme de ton épargne récente, compte lié : Livret A",
     );
   });
   it("objectif atteint, sans échéance ni compte", () => {
@@ -115,7 +118,9 @@ describe("goalAccessibilityLabel", () => {
           accountName: null,
         }),
       ),
-    ).toBe("Objectif Voyage au Japon : 4 000,00 € sur 4 000,00 €, 100 %, Atteint");
+    ).toBe(
+      "Objectif Voyage au Japon : 4 000,00 € sur 4 000,00 €, Atteint, montant saisi à la main",
+    );
   });
   it("signale un compte indisponible", () => {
     expect(goalAccessibilityLabel({ ...base, accountUnavailable: true })).toMatch(

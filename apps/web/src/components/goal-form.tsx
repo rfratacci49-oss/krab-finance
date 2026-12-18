@@ -143,7 +143,10 @@ export function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) 
               label="Compte lié"
               value={selectedAccount}
               onChange={(e) => setAccountId(e.target.value)}
-              error={errors.accountId}
+              error={
+                errors.accountId ??
+                (accounts.error ? "Impossible de charger tes comptes." : undefined)
+              }
               disabled={accounts.isPending}
               options={[
                 { value: "", label: accounts.isPending ? "Chargement…" : "Choisis un compte" },

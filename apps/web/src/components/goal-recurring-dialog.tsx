@@ -73,7 +73,8 @@ export function GoalRecurringDialog({ goal, onClose }: { goal: Goal | null; onCl
         </>
       }
       confirmLabel="Programmer le virement"
-      loading={create.isPending || !s || suggestion.isFetching || Boolean(suggestion.error)}
+      loading={create.isPending || suggestion.isFetching}
+      disabled={!s || Boolean(suggestion.error)}
       onConfirm={() => s && create.mutate(s)}
       onClose={close}
     >
@@ -81,7 +82,14 @@ export function GoalRecurringDialog({ goal, onClose }: { goal: Goal | null; onCl
         <Skeleton className="h-28" />
       ) : suggestion.error ? (
         <p className="text-sm text-danger" role="alert">
-          {errorMessage(suggestion.error, "Impossible de préparer le virement.")}
+          {errorMessage(suggestion.error, "Impossible de préparer le virement.")}{" "}
+          <button
+            type="button"
+            onClick={() => void suggestion.refetch()}
+            className="font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Réessayer
+          </button>
         </p>
       ) : s ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border bg-surface-muted/50 p-3 text-sm">

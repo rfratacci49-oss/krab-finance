@@ -15,6 +15,7 @@ import { ProgressBar } from "./ProgressBar";
 
 function toneColor(tone: GoalTone, c: Palette) {
   if (tone === "success") return c.income;
+  if (tone === "primary") return c.primary;
   if (tone === "warning") return c.warning;
   return c.textMuted;
 }
@@ -40,11 +41,14 @@ export function GoalRow({ goal: g }: { goal: Goal }) {
           {g.name}
         </Text>
         <Text style={[styles.status, { color: toneColor(tone, c) }]}>
-          {tone === "warning" ? "▲ " : tone === "success" ? "● " : ""}
+          {tone === "warning" ? "◷ " : tone === "success" ? "✓ " : tone === "primary" ? "↗ " : ""}
           {goalStatusText(g.status)}
         </Text>
       </View>
-      <ProgressBar basisPoints={g.progressBp} color={g.color ?? c.primary} />
+      <ProgressBar
+        basisPoints={g.progressBp}
+        color={tone === "neutral" ? c.primary : toneColor(tone, c)}
+      />
       <View style={styles.top}>
         <Text style={[styles.figures, styles.flex, { color: c.textMuted }]}>
           {goalProgressText(g)}
@@ -57,11 +61,11 @@ export function GoalRow({ goal: g }: { goal: Goal }) {
         <Text style={[styles.sub, { color: c.warning }]}>
           Compte lié indisponible : choisis-en un autre sur le Web
         </Text>
-      ) : g.accountName ? (
+      ) : (
         <Text style={[styles.sub, { color: c.textMuted }]} numberOfLines={1}>
-          {g.accountName}
+          {g.accountName ? `Compte lié : ${g.accountName}` : "Montant saisi à la main"}
         </Text>
-      ) : null}
+      )}
     </View>
   );
 }

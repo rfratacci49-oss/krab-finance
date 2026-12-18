@@ -21,10 +21,11 @@ export function goalStatusText(status: GoalStatus): string {
 }
 
 /** Ton du statut, traduit en couleur par l'écran. */
-export type GoalTone = "success" | "warning" | "neutral";
+export type GoalTone = "success" | "primary" | "warning" | "neutral";
 
 export function goalStatusTone(status: GoalStatus): GoalTone {
-  if (status === "reached" || status === "ahead") return "success";
+  if (status === "reached") return "success";
+  if (status === "ahead") return "primary";
   if (status === "behind") return "warning";
   return "neutral";
 }
@@ -47,19 +48,17 @@ export function goalProgressText(g: Pick<Goal, "saved" | "targetAmount">): strin
 type EffortFields = Pick<Goal, "monthlyEffort" | "targetDate">;
 
 /**
- * « 85,00 € / mois jusqu'en juin 2027 » ; null sans échéance ou si l'objectif est déjà atteint.
- * `spoken` remplace « / » par « par » pour les lecteurs d'écran.
+ * « 85,00 € par mois jusqu'en juin 2027 » ; null sans échéance ou si l'objectif est déjà atteint.
  */
-export function goalEffortText(g: EffortFields, spoken = false): string | null {
+export function goalEffortText(g: EffortFields): string | null {
   if (g.monthlyEffort === null || g.monthlyEffort <= 0n || !g.targetDate) return null;
-  const per = spoken ? "par mois" : "/ mois";
-  return `${formatMoney(g.monthlyEffort)} ${per} jusqu'en ${formatMonth(g.targetDate.slice(0, 7))}`;
+  return `${formatMoney(g.monthlyEffort)} par mois jusqu'en ${formatMonth(g.targetDate.slice(0, 7))}`;
 }
 
-/** « Atteint vers juin 2027 au rythme actuel » ; null sans estimation (montant saisi, épargne nulle…). */
+/** « Atteinte estimée en juin 2027, au rythme de ton épargne récente » ; null sans estimation (montant saisi, épargne nulle…). */
 export function goalEstimateText(estimatedMonth: string | null): string | null {
   if (!estimatedMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(estimatedMonth)) return null;
-  return `Atteint vers ${formatMonth(estimatedMonth)} au rythme actuel`;
+  return `Atteinte estimée en ${formatMonth(estimatedMonth)}, au rythme de ton épargne récente`;
 }
 
 type LabelFields = Pick<
@@ -80,15 +79,14 @@ type LabelFields = Pick<
 export function goalAccessibilityLabel(g: LabelFields): string {
   return [
     `Objectif ${g.name} : ${goalProgressText(g)}`,
-    `${goalPercent(g.progressBp)} %`,
     goalStatusText(g.status),
-    goalEffortText(g, true),
+    goalEffortText(g),
     g.status === "reached" ? null : goalEstimateText(g.estimatedMonth)?.toLowerCase(),
     g.accountUnavailable
       ? "compte lié indisponible"
       : g.accountName
-        ? `sur ${g.accountName}`
-        : null,
+        ? `compte lié : ${g.accountName}`
+        : "montant saisi à la main",
   ]
     .filter(Boolean)
     .join(", ");
