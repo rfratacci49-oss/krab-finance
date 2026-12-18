@@ -74,24 +74,24 @@ Tables Better Auth associées : `session`, `account_auth` (renommée pour évite
 
 ### `transaction`
 
-| Colonne                                | Type   | Notes                                                    |
-| -------------------------------------- | ------ | -------------------------------------------------------- |
-| `account_id`                           | uuid   | compte utilisé                                           |
-| `type`                                 | enum   | `expense`, `income`, `transfer`, `refund`, `adjustment`  |
-| `amount_minor`                         | bigint | **signé** : négatif = sortie du compte, positif = entrée |
-| `date`                                 | date   | date d'opération                                         |
-| `value_date`                           | date?  | date de valeur (débit différé, import)                   |
-| `label`                                | text   | libellé                                                  |
-| `payee`                                | text?  | tiers (« Carrefour »)                                    |
-| `payment_method_id`                    | uuid?  |                                                          |
-| `transfer_id`                          | uuid?  | identifiant commun des deux jambes d'un transfert        |
-| `refund_of_id`                         | uuid?  | transaction d'origine d'un remboursement                 |
-| `recurring_rule_id`                    | uuid?  | transaction générée par une récurrence                   |
-| `occurrence_date`                      | date?  | échéance prévue par la récurrence (clé d'idempotence)    |
-| `status`                               | enum   | `planned` (à venir), `pending`, `cleared` (pointée)      |
-| `is_exceptional`                       | bool   | exclue des moyennes / prévisions                         |
-| `note`                                 | text?  | commentaire                                              |
-| `external_id`, `source`, `import_hash` | text?  | dédoublonnage import / synchro                           |
+| Colonne                                | Type   | Notes                                                                                                                                                                                                            |
+| -------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account_id`                           | uuid   | compte utilisé                                                                                                                                                                                                   |
+| `type`                                 | enum   | `expense`, `income`, `transfer`, `refund`, `adjustment`                                                                                                                                                          |
+| `amount_minor`                         | bigint | **signé** : négatif = sortie du compte, positif = entrée                                                                                                                                                         |
+| `date`                                 | date   | date d'opération                                                                                                                                                                                                 |
+| `value_date`                           | date?  | date de valeur (débit différé, import)                                                                                                                                                                           |
+| `label`                                | text   | libellé                                                                                                                                                                                                          |
+| `payee`                                | text?  | tiers (« Carrefour »)                                                                                                                                                                                            |
+| `payment_method_id`                    | uuid?  |                                                                                                                                                                                                                  |
+| `transfer_id`                          | uuid?  | identifiant commun des deux jambes d'un transfert                                                                                                                                                                |
+| `refund_of_id`                         | uuid?  | transaction d'origine d'un remboursement                                                                                                                                                                         |
+| `recurring_rule_id`                    | uuid?  | transaction générée par une récurrence                                                                                                                                                                           |
+| `occurrence_date`                      | date?  | échéance prévue par la récurrence (clé d'idempotence)                                                                                                                                                            |
+| `status`                               | enum   | `planned` (à venir), `pending`, `cleared` (pointée)                                                                                                                                                              |
+| `is_exceptional`                       | bool   | exclue des moyennes / prévisions                                                                                                                                                                                 |
+| `note`                                 | text?  | commentaire                                                                                                                                                                                                      |
+| `external_id`, `source`, `import_hash` | text?  | dédoublonnage import / synchro ; `import_hash` = compte + empreinte SHA-256 de la ligne de relevé, unique par compte (index partiel `transaction_import_unique`, lignes supprimées comprises jusqu'à leur purge) |
 
 ### `transaction_split` — ventilation (cœur anti-double-comptage)
 
@@ -135,7 +135,7 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 `id`, `user_id`, `name`, `description`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `count_in_monthly_budget`, `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif), `deleted_at?`.
 Pas de budget fixe : **budget (total prévu)** = Σ `planned` des dépenses prévues non supprimées, calculé à la lecture. **Dépensé** = Σ ventilations avec `project_id` ; **restant** = prévu − dépensé ; **avancement** = dépensé / prévu.
 **Suppression** (logique) : les ventilations du projet sont détachées (`project_id` et `project_category_id` à null) et restent dans soldes, budgets et statistiques ; les objectifs d'épargne liés sont détachés ; les dépenses prévues sont supprimées logiquement.
-Migrations `0007_project_planned_expenses_data` (la part d'un ancien `target` non couverte par des dépenses prévues devient une dépense prévue « Budget global ») et `0008_project_drop_target` (suppression de `target`).
+Migrations `0008_project_planned_expenses_data` (la part d'un ancien `target` non couverte par des dépenses prévues devient une dépense prévue « Budget global ») et `0009_project_drop_target` (suppression de `target`).
 
 ### `project_category` — dépense prévue
 

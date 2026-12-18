@@ -76,6 +76,17 @@
 - **X5** Excel ajoute « Synthèse mensuelle » (mois **complets**, tous comptes, mêmes chiffres que le tableau de bord ; omise si l'export est limité à un compte) et « Comptes » (solde actuel ; limité au compte choisi le cas échéant).
 - **X6** CSV au format français (point-virgule, virgule décimale, JJ/MM/AAAA), qui s'ouvre directement dans Excel. Un texte qui pourrait être lu comme une formule est préfixé d'une apostrophe. Le fichier n'est jamais conservé sur le serveur.
 
+### Import de relevés CSV
+
+- **I1** Transactions → **Importer** : un compte de destination et le fichier CSV exporté par la banque. Le fichier est lu sur l'appareil ; il n'est ni envoyé ni conservé, seules les opérations retenues sont enregistrées.
+- **I2** Colonnes détectées automatiquement (séparateur, ligne d'en-tête, date, libellé, montant ou Débit / Crédit, format de date), modifiables. Le libellé complémentaire n'est jamais ajouté d'office. Les lignes illisibles et les lignes de solde sont listées et ignorées.
+- **I3** Minimisation : IBAN, numéros de carte et références de mandat (RUM, ICS) sont masqués dans les libellés avant tout envoi, et de nouveau par l'API.
+- **I4** Chaque ligne a une empreinte (compte, date, montant, libellé, rang parmi les lignes identiques du fichier). Une ligne déjà importée sur ce compte, même supprimée ensuite (jusqu'à sa purge), n'est jamais recréée : réimporter un relevé ou un relevé qui chevauche le précédent est sans effet.
+- **I5** Rapprochement un pour un sur tout le relevé : une ligne qui correspond à une **échéance prévue** (même sens, ± 5 jours, montant à 10 % près, montant exact d'abord) **valide** cette échéance au lieu de créer une opération ; une ligne de même montant qu'une opération déjà enregistrée (± 3 jours, ± 5 pour une jambe de transfert) est un **doublon probable**, décoché par défaut.
+- **I6** Type proposé d'après le signe ; **Transfert** proposé quand ce libellé a déjà servi pour un transfert de ce compte, ou quand il cite le nom d'un autre compte. Un transfert crée ses deux jambes : ni dépense ni revenu. Catégorie proposée : celle de la dernière opération au libellé semblable.
+- **I7** L'import se fait par lots de 200 lignes, chacun tout ou rien et rejouable sans doublon. Une échéance validée entre l'aperçu et l'import est signalée et la ligne revient à la vérification.
+- **I8** Avant l'import, un récapitulatif donne les totaux de dépenses, revenus et transferts.
+
 ## 3. Parcours utilisateurs principaux
 
 ### P1 — Ajouter une dépense sur mobile (objectif : < 5 s, 3 gestes)

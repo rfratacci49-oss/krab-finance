@@ -11,7 +11,12 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
   - chaque dépense prévue montre ce qui a été payé (« À payer », « Payé », « Dépassé ») ; bouton pour enregistrer l'achat pré-rempli ;
   - ajout, modification et suppression des dépenses prévues depuis le détail du projet ;
   - bouton « Supprimer » le projet : ses opérations sont conservées, sans projet ;
-  - migrations `0007` (reprise des anciens budgets cibles) et `0008`.
+  - migrations `0008` (reprise des anciens budgets cibles) et `0009`.
+- Phase 6 — Import de relevés CSV :
+  - Transactions → Importer : fichier lu sur l'appareil, colonnes détectées (séparateurs, Débit/Crédit, formats de date, Windows-1252) ;
+  - doublons évités : réimport sans effet, doublons probables décochés, échéances prévues validées au lieu d'être recréées ;
+  - transferts vers l'épargne proposés, catégories proposées d'après l'historique, récapitulatif avant import ;
+  - IBAN, numéros de carte et références de mandat masqués ; migration `0007`.
 - Phase 6 — Export Excel et CSV :
   - Transactions → Exporter : période, compte, format Excel (.xlsx) ou CSV ;
   - Excel : onglets Opérations (une ligne par ventilation), Synthèse mensuelle, Comptes ;

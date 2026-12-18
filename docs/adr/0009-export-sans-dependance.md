@@ -1,6 +1,6 @@
 # 0009 — Export Excel / CSV sans dépendance
 
-**Statut** : Proposé · **Date** : 2026-12-18
+**Statut** : Accepté (validé par Le Krab le 18/12/2026) · **Date** : 2026-12-18
 
 ## Contexte
 

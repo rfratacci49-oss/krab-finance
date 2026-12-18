@@ -63,7 +63,16 @@ export function SelectField({
       <label htmlFor={id} className="text-sm font-medium text-fg">
         {label}
       </label>
-      <select id={id} className={control} aria-invalid={error ? true : undefined} {...props}>
+      <select
+        id={id}
+        className={control}
+        aria-invalid={error ? true : undefined}
+        {...props}
+        aria-describedby={
+          [error ? `${id}-error` : null, props["aria-describedby"]].filter(Boolean).join(" ") ||
+          undefined
+        }
+      >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -71,7 +80,7 @@ export function SelectField({
         ))}
       </select>
       {error ? (
-        <p className="text-xs text-danger" role="alert">
+        <p id={`${id}-error`} className="text-xs text-danger" role="alert">
           {error}
         </p>
       ) : null}
@@ -150,8 +159,11 @@ export function SegmentedControl<T extends string>({
   onChange,
   options,
   className,
+  describedBy,
 }: {
   label: string;
+  /** Identifiant(s) d'un texte d'aide lié au groupe (aria-describedby). */
+  describedBy?: string;
   value: T;
   onChange: (value: T) => void;
   options: { value: T; label: string; activeClassName?: string }[];
@@ -159,7 +171,7 @@ export function SegmentedControl<T extends string>({
 }) {
   const name = useId();
   return (
-    <fieldset className={cn("flex flex-col gap-1.5", className)}>
+    <fieldset className={cn("flex flex-col gap-1.5", className)} aria-describedby={describedBy}>
       <legend className="mb-1.5 text-sm font-medium text-fg">{label}</legend>
       <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border border-border bg-surface-muted p-1">
         {options.map((o) => (

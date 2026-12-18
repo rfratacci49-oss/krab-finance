@@ -136,6 +136,13 @@ Un **objectif** (`savings_goal`) est une **vue** : il ne crée, ne modifie ni ne
 
 **Limites** : un compte de n'importe quel type peut être lié (en pratique un livret). Un montant saisi est déclaratif : il n'entre ni dans les soldes ni dans le patrimoine ; si l'argent est sur un compte suivi, lier ce compte plutôt. Les efforts mensuels de plusieurs objectifs d'un même compte s'additionnent.
 
+### Import de relevés CSV
+
+Règles I1 à I8 : `docs/specs/fonctionnelles.md`. Le client lit le fichier (`@krab/domain`, `bank-import.ts`) et n'envoie que des lignes normalisées, libellés masqués ; `key` = SHA-256 hexadécimal de `importKeys(…)`.
+
+- `bankImport.preview({ accountId, rows: [{ key, date, amount, label }] })` (mutation, 2 000 lignes au plus, corps jusqu'à 1 Mo) → par ligne `{ key, status: "new" | "imported" | "planned" | "duplicate", match, suggestedKind, suggestedCategoryId, suggestedCounterpartAccountId }`.
+- `bankImport.commit({ accountId, rows: [{ key, date, amount, label, kind, categoryId?, counterpartAccountId?, plannedId? }] })` (200 lignes au plus, une transaction SQL) → `{ created, confirmed, skipped, conflicts }`. Idempotent ; `conflicts` = clés dont l'échéance n'est plus à valider (rien créé pour elles).
+
 ### Export Excel / CSV (route Hono, hors tRPC)
 
 `GET /export/operations?format=xlsx|csv&from=AAAA-MM-JJ&to=AAAA-MM-JJ[&accountId=<uuid>]`, session par cookie, appelé par `fetch(…, { credentials: "include" })`. Règles X1 à X6 : `docs/specs/fonctionnelles.md`. Fichier construit à la demande, jamais stocké (ADR 0010).

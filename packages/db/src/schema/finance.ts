@@ -327,6 +327,13 @@ export const transaction = pgTable(
       .where(
         sql`${t.recurringRuleId} IS NOT NULL AND (${t.type} <> 'transfer' OR ${t.amount} < 0)`,
       ),
+    /**
+     * Import de relevés : une ligne de relevé n'est importée qu'une fois par compte. Les lignes
+     * supprimées restent dans l'index : une opération importée puis supprimée n'est pas recréée.
+     */
+    uniqueIndex("transaction_import_unique")
+      .on(t.accountId, t.importHash)
+      .where(sql`${t.importHash} IS NOT NULL`),
     check("transaction_amount_nonzero", sql`${t.amount} <> 0`),
     check(
       "transaction_sign_check",

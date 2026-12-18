@@ -8,9 +8,10 @@ import { Download } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { API_URL } from "@/lib/env";
 import { errorMessage, fieldErrors } from "@/lib/errors";
+import { currentMonth, formatMonth, monthBounds } from "@/lib/format";
 
 type ExportFormat = (typeof EXPORT_FORMATS)[number];
-type Preset = "this-month" | "last-month" | "this-year" | "last-year" | "custom";
+type Preset = "shown-month" | "this-month" | "last-month" | "this-year" | "last-year" | "custom";
 
 const PRESETS: { value: Preset; label: string }[] = [
   { value: "this-month", label: "Ce mois-ci" },
@@ -30,10 +31,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Bornes (incluses) d'un préréglage de période, calculées en heure locale. */
-function presetRange(preset: Exclude<Preset, "custom">, now = new Date()) {
+function presetRange(preset: Exclude<Preset, "custom">, shownMonth?: string, now = new Date()) {
   const y = now.getFullYear();
   const m = now.getMonth();
   switch (preset) {
+    case "shown-month":
+      return monthBounds(shownMonth ?? currentMonth());
     case "this-month":
       return { from: isoLocal(new Date(y, m, 1, 12)), to: isoLocal(new Date(y, m + 1, 0, 12)) };
     case "last-month":
@@ -44,6 +47,9 @@ function presetRange(preset: Exclude<Preset, "custom">, now = new Date()) {
       return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
   }
 }
+
+/** « novembre 2026 » */
+const monthLabel = (month: string) => formatMonth(month).toLocaleLowerCase("fr-FR");
 
 /** Nom du fichier, même motif que l'en-tête Content-Disposition de l'API (non exposé en CORS). */
 const exportFilename = (from: string, to: string, format: ExportFormat) =>
@@ -78,16 +84,19 @@ async function responseError(res: Response): Promise<string> {
 /**
  * Export Excel / CSV des opérations d'une période (pièce jointe générée par l'API).
  * Le formulaire n'est monté que lorsque le panneau est ouvert : chaque ouverture repart des
- * valeurs par défaut (et du compte filtré dans la vue, s'il y en a un).
+ * valeurs par défaut (mois et compte affichés dans la vue, s'il y en a).
  */
 export function ExportDialog({
   open,
   onClose,
   defaultAccountId,
+  defaultMonth,
 }: {
   open: boolean;
   onClose: () => void;
   defaultAccountId?: string;
+  /** Mois affiché (AAAA-MM) : proposé par défaut s'il n'est pas le mois courant. */
+  defaultMonth?: string;
 }) {
   return (
     <Sheet
@@ -96,24 +105,44 @@ export function ExportDialog({
       title="Exporter les opérations"
       description="Un fichier à ouvrir dans Excel, LibreOffice ou Numbers."
     >
-      {open ? <ExportForm defaultAccountId={defaultAccountId} onDone={onClose} /> : null}
+      {open ? (
+        <ExportForm
+          defaultAccountId={defaultAccountId}
+          defaultMonth={defaultMonth}
+          onDone={onClose}
+        />
+      ) : null}
     </Sheet>
   );
 }
 
 function ExportForm({
   defaultAccountId,
+  defaultMonth,
   onDone,
 }: {
   defaultAccountId?: string;
+  defaultMonth?: string;
   onDone: () => void;
 }) {
   const trpc = useTRPC();
   const toast = useToast();
   const accounts = useQuery(trpc.account.list.queryOptions());
 
-  const initial = presetRange("this-month");
-  const [preset, setPreset] = useState<Preset>("this-month");
+  // Mois affiché dans la vue : préréglage dédié, sauf s'il s'agit du mois courant (« Ce mois-ci »).
+  const shownMonth = defaultMonth && defaultMonth !== currentMonth() ? defaultMonth : undefined;
+  const presets = shownMonth
+    ? [
+        { value: "shown-month" as const, label: `Mois affiché (${monthLabel(shownMonth)})` },
+        ...PRESETS,
+      ]
+    : PRESETS;
+  const range = (p: Exclude<Preset, "custom">) => presetRange(p, shownMonth);
+  const [initialPreset] = useState<Exclude<Preset, "custom">>(
+    shownMonth ? "shown-month" : "this-month",
+  );
+  const initial = range(initialPreset);
+  const [preset, setPreset] = useState<Preset>(initialPreset);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [accountId, setAccountId] = useState(defaultAccountId ?? "");
@@ -145,18 +174,18 @@ function ExportForm({
     setPreset(value);
     setErrors({});
     if (value !== "custom") {
-      const range = presetRange(value);
-      setFrom(range.from);
-      setTo(range.to);
+      const bounds = range(value);
+      setFrom(bounds.from);
+      setTo(bounds.to);
     }
   }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const range = preset === "custom" ? { from, to } : presetRange(preset);
+    const period = preset === "custom" ? { from, to } : range(preset);
     const parsed = exportInput.safeParse({
       format,
-      ...range,
+      ...period,
       accountId: accountId || undefined,
     });
     if (!parsed.success) {
@@ -181,7 +210,7 @@ function ExportForm({
         label="Période"
         value={preset}
         onChange={(e) => choosePreset(e.target.value as Preset)}
-        options={PRESETS}
+        options={presets}
         data-autofocus
       />
       {preset === "custom" ? (
@@ -210,16 +239,18 @@ function ExportForm({
         value={accountId}
         onChange={(e) => setAccountId(e.target.value)}
         disabled={accounts.isPending}
-        error={
-          accounts.error
-            ? "Impossible de charger tes comptes : export de tous les comptes."
-            : undefined
-        }
+        aria-describedby={accounts.error ? "export-accounts-hint" : undefined}
         options={[
           { value: "", label: accounts.isPending ? "Chargement…" : "Tous les comptes" },
           ...(accounts.data ?? []).map((a) => ({ value: a.id, label: a.name })),
         ]}
       />
+      {accounts.error ? (
+        // Non bloquant : l'export de tous les comptes reste possible.
+        <p id="export-accounts-hint" className="-mt-3 text-xs text-fg-muted">
+          Liste des comptes indisponible : l&apos;export portera sur tous tes comptes.
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <SegmentedControl
@@ -227,14 +258,14 @@ function ExportForm({
           value={format}
           onChange={setFormat}
           options={FORMAT_OPTIONS}
+          describedBy="export-format-hint"
         />
-        <p className="text-xs text-fg-muted">
+        <p id="export-format-hint" className="text-xs text-fg-muted">
           {format === "xlsx" && accountId
-            ? "Deux onglets : « Opérations » du compte choisi (une ligne par ventilation) et « Comptes ». La synthèse mensuelle, qui couvre tous les comptes, n'est incluse qu'avec « Tous les comptes »."
+            ? "Excel : les opérations de ce compte et tes comptes, en deux onglets."
             : format === "xlsx"
-              ? "Trois onglets : « Opérations » (une ligne par ventilation, les transferts sur leurs deux comptes), « Synthèse mensuelle » (revenus, dépenses, capacité d'épargne, versé sur l'épargne, patrimoine) et « Comptes »."
-              : "Les opérations seules, au format français (point-virgule, virgule décimale) : le fichier s'ouvre directement dans Excel."}{" "}
-          Les échéances prévues non validées ne sont pas exportées.
+              ? "Excel : tes opérations, une synthèse par mois et tes comptes, en trois onglets."
+              : "CSV : tes opérations seules, prêtes à ouvrir dans Excel."}
         </p>
       </div>
 
