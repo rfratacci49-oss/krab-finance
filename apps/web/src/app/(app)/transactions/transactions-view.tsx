@@ -3,9 +3,10 @@
 import { useTRPC } from "@krab/api-client";
 import { Button, EmptyState, SelectField, Sheet, Skeleton, cn } from "@krab/ui-web";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRightLeft, Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { ExportDialog } from "@/components/export-dialog";
 import { FormReferences } from "@/components/form-references";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { QueryError } from "@/components/query-error";
@@ -49,6 +50,7 @@ export function TransactionsView() {
   const [pages, setPages] = useState(1);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   // Recherche différée pour ne pas interroger l'API à chaque frappe.
   useEffect(() => {
@@ -115,7 +117,10 @@ export function TransactionsView() {
         title="Transactions"
         description="Saisie, recherche et filtres des dépenses et revenus."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setExportOpen(true)}>
+              <Download className="size-4" aria-hidden /> Exporter
+            </Button>
             <Button variant="secondary" onClick={() => setPanel({ kind: "transfer" })}>
               <ArrowRightLeft className="size-4" aria-hidden /> Transfert
             </Button>
@@ -332,6 +337,11 @@ export function TransactionsView() {
           </FormReferences>
         ) : null}
       </Sheet>
+      <ExportDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        defaultAccountId={accountId || undefined}
+      />
       {dialog}
     </>
   );

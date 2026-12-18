@@ -152,6 +152,17 @@ Pour chaque objectif, Krab Finance affiche ce qu'il te reste à mettre de côté
 
 Les objectifs ne changent rien à tes soldes ni à tes budgets : ce sont seulement des repères.
 
+## 6 quater. Exporter vers Excel
+
+Page **Transactions** → bouton **Exporter**. Choisis la période (ce mois-ci, mois dernier, cette année, l'année dernière, ou des dates précises), un compte ou tous, puis le format :
+
+- **Excel (.xlsx)** : trois onglets. **Opérations** liste une ligne par ventilation, donc une dépense répartie sur deux catégories occupe deux lignes, et la colonne Montant s'additionne sans compter deux fois. **Synthèse mensuelle** reprend revenus, dépenses, épargne et patrimoine par mois complet, comme le tableau de bord. **Comptes** donne le solde actuel de chaque compte.
+- **CSV** : les opérations seules, au format français, qui s'ouvre directement dans Excel ou LibreOffice.
+
+Un transfert entre tes comptes apparaît sur les deux comptes avec le type « Transfert » : ce n'est ni une dépense ni un revenu. Les échéances prévues pas encore validées ne sont pas exportées. Le fichier est créé au moment du téléchargement et n'est pas conservé par Krab Finance.
+
+Pour récupérer **toutes** tes données (sauvegarde complète), utilise plutôt l'export JSON de l'écran Sécurité.
+
 ## 7. Les budgets projets
 
 Pour une dépense ponctuelle : vacances, déménagement, travaux.

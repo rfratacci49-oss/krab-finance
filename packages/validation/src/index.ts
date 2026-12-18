@@ -487,3 +487,28 @@ export const recurringConfirmAllInput = z.object({
 // ── Compte utilisateur (RGPD) ────────────────────────────────────────────────
 /** Nom affiché à l'inscription ou dans le profil. */
 export const MAX_USER_NAME_LENGTH = 80;
+
+// ── Export Excel / CSV ───────────────────────────────────────────────
+export const EXPORT_FORMATS = ["xlsx", "csv"] as const;
+/** Au plus 10 ans par export : borne la taille du fichier et le temps de génération. */
+export const EXPORT_MAX_DAYS = 3660;
+
+export const exportInput = z
+  .object({
+    format: z.enum(EXPORT_FORMATS),
+    from: isoDate,
+    to: isoDate,
+    accountId: z.uuid().optional(),
+  })
+  .refine((v) => v.from >= "1900-03-01" && v.to <= "2999-12-31", {
+    message: "Date hors limites",
+    path: ["from"],
+  })
+  .refine((v) => v.from <= v.to, {
+    message: "La date de début doit précéder la date de fin",
+    path: ["to"],
+  })
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= EXPORT_MAX_DAYS, {
+    message: "Période trop longue : 10 ans au plus",
+    path: ["from"],
+  });

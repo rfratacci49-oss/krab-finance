@@ -67,6 +67,15 @@
 - **G7** Terminer un objectif le fige « atteint » et le retire du partage (son argent revient aux suivants) ; l'archiver le masque (part nulle). Les deux sont réversibles. Si le compte lié est archivé ou supprimé, la progression tombe à 0 avec un avertissement : choisir un autre compte. Suppression logique.
 - **G8** « Programmer l'épargne » propose un virement mensuel (compte courant → compte de l'objectif, montant = effort mensuel, le 1er de chaque mois du mois suivant à la date cible), à valider comme toute récurrence ; rien n'est créé sans action de l'utilisateur.
 
+### Export Excel / CSV
+
+- **X1** Depuis Transactions → **Exporter** : une période (ce mois-ci, mois dernier, cette année, l'année dernière, ou personnalisée, 10 ans au plus), tous les comptes ou un seul, et un format : Excel (.xlsx) ou CSV.
+- **X2** Une ligne par **ventilation** : la somme des lignes d'une opération vaut son montant, sans double comptage. Une opération sans ventilation (transfert, ajustement) donne une ligne.
+- **X3** Un **transfert** apparaît sur ses deux comptes (sortie négative, entrée positive), de type « Transfert », avec le compte de contrepartie ; jamais comme dépense ou revenu.
+- **X4** Exclues : les échéances **prévues** non validées et les opérations supprimées.
+- **X5** Excel ajoute « Synthèse mensuelle » (mois **complets**, tous comptes, mêmes chiffres que le tableau de bord ; omise si l'export est limité à un compte) et « Comptes » (solde actuel ; limité au compte choisi le cas échéant).
+- **X6** CSV au format français (point-virgule, virgule décimale, JJ/MM/AAAA), qui s'ouvre directement dans Excel. Un texte qui pourrait être lu comme une formule est préfixé d'une apostrophe. Le fichier n'est jamais conservé sur le serveur.
+
 ## 3. Parcours utilisateurs principaux
 
 ### P1 — Ajouter une dépense sur mobile (objectif : < 5 s, 3 gestes)

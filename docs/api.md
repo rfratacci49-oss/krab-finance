@@ -136,6 +136,14 @@ Un **objectif** (`savings_goal`) est une **vue** : il ne crée, ne modifie ni ne
 
 **Limites** : un compte de n'importe quel type peut être lié (en pratique un livret). Un montant saisi est déclaratif : il n'entre ni dans les soldes ni dans le patrimoine ; si l'argent est sur un compte suivi, lier ce compte plutôt. Les efforts mensuels de plusieurs objectifs d'un même compte s'additionnent.
 
+### Export Excel / CSV (route Hono, hors tRPC)
+
+`GET /export/operations?format=xlsx|csv&from=AAAA-MM-JJ&to=AAAA-MM-JJ[&accountId=<uuid>]`, session par cookie, appelé par `fetch(…, { credentials: "include" })`. Règles X1 à X6 : `docs/specs/fonctionnelles.md`. Fichier construit à la demande, jamais stocké (ADR 0009).
+
+- **200** : fichier en pièce jointe (`Content-Disposition: attachment; filename="krab-finance-operations-<from>-au-<to>.<ext>"`, `Cache-Control: no-store`). XLSX : onglets « Opérations », « Synthèse mensuelle » (omise avec `accountId`), « Comptes ». CSV : les opérations seules, format français (`;`, virgule décimale, JJ/MM/AAAA, UTF-8 avec BOM, CRLF).
+- **400** paramètres invalides (format, dates, `from > to`, plus de 10 ans) ; **401** sans session ; **403** requête de navigation (`Sec-Fetch-Mode: navigate`, lien ou formulaire d'un site tiers) ; **404** compte inconnu ou d'un autre utilisateur ; **413** plus de 50 000 lignes (réduire la période) ; **429** limite de débit ; **503** déjà 2 exports en cours sur l'instance (`Retry-After: 5`).
+- Corps d'erreur JSON `{ code, message }`, message en français affichable tel quel.
+
 Les schémas d'entrée sont dans `packages/validation`. Les clients Web et Mobile utilisent `@krab/api-client` : les types sont inférés automatiquement, aucune génération de code.
 
 ## Erreurs

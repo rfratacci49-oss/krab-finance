@@ -8,7 +8,7 @@ Web et Mobile consomment la même API. On veut un typage de bout en bout, peu de
 
 ## Décision
 
-`apps/api` : serveur Node avec **Hono**, exposant **tRPC v11** (`/trpc`) et Better Auth (`/api/auth`). Les clients utilisent `packages/api-client` (tRPC + TanStack Query). Les routes publiques non-tRPC (webhooks, export de fichiers) sont des routes Hono classiques.
+`apps/api` : serveur Node avec **Hono**, exposant **tRPC v11** (`/trpc`) et Better Auth (`/api/auth`). Les clients utilisent `packages/api-client` (tRPC + TanStack Query). Les routes non-tRPC (webhooks publics, export de fichiers authentifié) sont des routes Hono classiques.
 
 ## Conséquences
 
