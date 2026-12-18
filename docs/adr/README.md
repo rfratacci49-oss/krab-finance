@@ -11,4 +11,4 @@ Chaque décision structurante est consignée ici (format Michael Nygard : Contex
 | 0005 | Transactions à ventilations, budgets calculés                                   | Accepté |
 | 0006 | Authentification Better Auth                                                    | Accepté |
 | 0007 | UI : Tailwind + shadcn/ui (web), NativeWind (mobile), Recharts / Victory Native | Accepté |
-| 0008 | Mobile : styles natifs, biométrie et aperçu web pour les tests                  | Proposé |
+| 0008 | Mobile : styles natifs, biométrie et aperçu web pour les tests                  | Accepté |
