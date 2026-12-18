@@ -7,6 +7,7 @@ import {
   LogOut,
   PiggyBank,
   ReceiptText,
+  Repeat,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -16,12 +17,14 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut, useSession } from "@/lib/auth-client";
 import { EXPIRED_LOGIN_URL } from "@/lib/session";
+import { useRecurringSync } from "@/lib/use-recurring-sync";
 
 const nav = [
   { href: "/", label: "Tableau de bord", short: "Accueil", Icon: LayoutDashboard },
   { href: "/comptes", label: "Comptes", short: "Comptes", Icon: Wallet },
   { href: "/transactions", label: "Transactions", short: "Transactions", Icon: ReceiptText },
   { href: "/budgets", label: "Budgets", short: "Budgets", Icon: PiggyBank },
+  { href: "/recurrences", label: "Récurrences", short: "Récurr.", Icon: Repeat },
   { href: "/projets", label: "Projets", short: "Projets", Icon: FolderKanban },
 ];
 
@@ -30,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const loggingOut = useRef(false);
+  useRecurringSync(Boolean(session));
 
   useEffect(() => {
     if (isPending || session || loggingOut.current) return;
@@ -113,15 +117,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-border bg-surface/95 py-1.5 backdrop-blur md:hidden"
         aria-label="Navigation principale (mobile)"
       >
-        {nav.map(({ href, short, Icon }) => {
+        {nav.map(({ href, label, short, Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
+              // Abréviation affichée (6 entrées sur un petit écran) : nom complet pour les lecteurs
+              // d'écran, qui commence par le texte visible (WCAG 2.5.3).
+              aria-label={short.endsWith(".") ? label : undefined}
               className={cn(
-                "flex min-w-11 flex-col items-center gap-0.5 px-2 py-1 text-[11px] text-fg-muted",
+                "flex min-w-11 flex-col items-center gap-0.5 px-1.5 py-1 text-[11px] text-fg-muted",
                 active && "text-primary",
               )}
             >

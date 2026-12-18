@@ -3,7 +3,8 @@
  * arrivées en fin de durée de conservation. La suppression du compte (art. 17) passe par Better Auth
  * (POST /api/auth/delete-user, voir auth.ts) et la cascade ON DELETE du schéma.
  */
-import { type Database, and, eq, inArray, isNotNull, lt, schema } from "@krab/db";
+import { type Database, and, eq, inArray, isNotNull, lt, schema, sql } from "@krab/db";
+import { todayInParis } from "./recurring";
 
 const {
   user,
@@ -208,6 +209,12 @@ export interface PurgeResult {
  * Purge, en une transaction SQL : sessions et jetons de vérification expirés, journal d'audit de plus
  * de 12 mois, transactions et lignes de budget supprimées logiquement depuis plus de 30 jours.
  * Sans effet sur les soldes ni les statistiques : ces lignes en sont déjà exclues.
+ *
+ * Exception : une échéance récurrente ignorée (supprimée logiquement) dont l'échéance est encore à
+ * venir (`occurrence_date` ≥ aujourd'hui à Paris) et dont la règle existe toujours est conservée :
+ * c'est elle qui, via l'index unique (règle, échéance), empêche sa régénération par une reprise ou
+ * une modification de la règle. Elle est purgée une fois l'échéance passée (la génération ne
+ * remonte jamais avant aujourd'hui) ou la règle supprimée.
  */
 export async function purgeExpiredData(db: Database, now = new Date()): Promise<PurgeResult> {
   const auditCutoff = new Date(now);
@@ -228,9 +235,24 @@ export async function purgeExpiredData(db: Database, now = new Date()): Promise<
       .where(lt(auditLog.at, auditCutoff))
       .returning({ id: auditLog.id });
     // Ventilations supprimées en cascade ; un remboursement qui pointait dessus passe à NULL.
+    const today = todayInParis(now);
     const transactions = await tx
       .delete(transaction)
-      .where(and(isNotNull(transaction.deletedAt), lt(transaction.deletedAt, softDeleteCutoff)))
+      .where(
+        and(
+          isNotNull(transaction.deletedAt),
+          lt(transaction.deletedAt, softDeleteCutoff),
+          sql`not (
+            ${transaction.recurringRuleId} is not null
+            and ${transaction.occurrenceDate} >= ${today}
+            and exists (
+              select 1 from ${recurringRule}
+              where ${recurringRule.id} = ${transaction.recurringRuleId}
+                and ${recurringRule.deletedAt} is null
+            )
+          )`,
+        ),
+      )
       .returning({ id: transaction.id });
     const budgetLines = await tx
       .delete(budgetLine)

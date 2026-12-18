@@ -12,6 +12,8 @@ export interface Context {
   rateLimiter: RateLimiter;
   /** Adresse du client (IPv6 regroupée par /64), clé de limitation sans session. */
   clientIp: string | null;
+  /** Horloge injectable (tests) : date du jour « AAAA-MM-JJ ». Défaut : date à Paris. */
+  today?: () => string;
 }
 
 /** Erreur 429 ; `cause` transporte le délai pour l'en-tête Retry-After. */

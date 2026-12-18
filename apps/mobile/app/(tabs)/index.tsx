@@ -7,15 +7,19 @@ import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-nativ
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { currentMonth, formatMonth } from "@/dates";
 import { fontSize, radius, spacing, useTheme } from "@/theme";
 import type { Account } from "@/types";
 
-/** US-8.3 : patrimoine total et soldes des comptes, groupés par type. */
+/** US-8.3 : patrimoine total et soldes des comptes, groupés par type ; solde prévu fin de mois (EPIC 9). */
 export default function Balances() {
   const c = useTheme();
   const trpc = useTRPC();
   const netWorth = useQuery(trpc.account.netWorth.queryOptions());
   const accounts = useQuery(trpc.account.list.queryOptions());
+  const month = currentMonth();
+  // Solde prévisionnel : réel + échéances prévues (non validées) jusqu'à la fin du mois.
+  const forecast = useQuery(trpc.account.forecast.queryOptions({ month }));
 
   const sections = useMemo(() => {
     const list = accounts.data ?? [];
@@ -34,30 +38,62 @@ export default function Balances() {
   const refresh = () => {
     void accounts.refetch();
     void netWorth.refetch();
+    void forecast.refetch();
   };
 
+  const forecastTotal = forecast.data?.total;
+
   const header = (
-    <View
-      style={[styles.hero, { backgroundColor: c.surface, borderColor: c.border }]}
-      accessible
-      accessibilityLabel={
-        netWorth.data
-          ? `Patrimoine total : ${formatMoney(netWorth.data.total)}`
-          : "Patrimoine total en cours de chargement"
-      }
-      testID="patrimoine"
-    >
-      <Text style={[styles.heroLabel, { color: c.textMuted }]}>Patrimoine total</Text>
-      <Text
-        style={[
-          styles.heroAmount,
-          { color: netWorth.data && netWorth.data.total < 0n ? c.expense : c.text },
-        ]}
-        adjustsFontSizeToFit
-        numberOfLines={1}
+    <View style={[styles.hero, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View
+        accessible
+        accessibilityLabel={
+          netWorth.data
+            ? `Patrimoine total : ${formatMoney(netWorth.data.total)}`
+            : "Patrimoine total en cours de chargement"
+        }
+        testID="patrimoine"
       >
-        {netWorth.data ? formatMoney(netWorth.data.total) : "…"}
-      </Text>
+        <Text style={[styles.heroLabel, { color: c.textMuted }]}>Patrimoine total</Text>
+        <Text
+          style={[
+            styles.heroAmount,
+            { color: netWorth.data && netWorth.data.total < 0n ? c.expense : c.text },
+          ]}
+          adjustsFontSizeToFit
+          numberOfLines={1}
+        >
+          {netWorth.data ? formatMoney(netWorth.data.total) : "…"}
+        </Text>
+      </View>
+      {forecastTotal ? (
+        <View
+          style={[styles.forecast, { borderColor: c.border }]}
+          accessible
+          accessibilityLabel={`Solde prévu à la fin de ${formatMonth(month)} : ${formatMoney(
+            forecastTotal.forecastBalance,
+          )}${
+            forecastTotal.plannedTotal === 0n
+              ? ", aucune échéance prévue d'ici là"
+              : `, en tenant compte de ${formatMoney(forecastTotal.plannedTotal, {
+                  signDisplay: "exceptZero",
+                })} d'échéances prévues non validées`
+          }`}
+          testID="prevu-fin-de-mois"
+        >
+          <Text style={[styles.forecastText, { color: c.textMuted }]}>
+            Prévu fin de mois :{" "}
+            <Text
+              style={[
+                styles.forecastAmount,
+                { color: forecastTotal.forecastBalance < 0n ? c.expense : c.text },
+              ]}
+            >
+              {formatMoney(forecastTotal.forecastBalance)}
+            </Text>
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -161,6 +197,9 @@ const styles = StyleSheet.create({
     marginTop: spacing[1],
     fontVariant: ["tabular-nums"],
   },
+  forecast: { marginTop: spacing[3], paddingTop: spacing[3], borderTopWidth: 1 },
+  forecastText: { fontSize: fontSize.sm },
+  forecastAmount: { fontWeight: "600", fontVariant: ["tabular-nums"] },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",

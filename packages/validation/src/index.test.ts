@@ -5,6 +5,8 @@ import {
   categoryRecentInput,
   moneyInput,
   positiveMoneyInput,
+  recurrenceRuleInput,
+  recurringRuleCreateInput,
   transactionListInput,
   transactionUpdateInput,
 } from "./index";
@@ -94,5 +96,49 @@ describe("categoryRecentInput", () => {
     expect(categoryRecentInput.parse({ kind: "expense" }).limit).toBe(6);
     expect(categoryRecentInput.safeParse({ kind: "expense", limit: 21 }).success).toBe(false);
     expect(categoryRecentInput.safeParse({ kind: "transfer" }).success).toBe(false);
+  });
+});
+
+describe("récurrences", () => {
+  const id = "0190c5d4-7f00-7000-8000-000000000001";
+  const id2 = "0190c5d4-7f00-7000-8000-000000000002";
+  it("normalise la règle", () => {
+    expect(recurrenceRuleInput.parse({ freq: "WEEKLY", byDay: ["FR", "MO", "FR"] })).toEqual({
+      freq: "WEEKLY",
+      interval: 1,
+      byDay: ["MO", "FR"],
+    });
+  });
+  it("refuse les combinaisons invalides avec un message en français", () => {
+    const r = recurrenceRuleInput.safeParse({ freq: "MONTHLY", byMonthDay: 0 });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBe("Jour du mois invalide (1 à 31, ou dernier jour)");
+    expect(recurrenceRuleInput.safeParse({ freq: "YEARLY", byDay: ["MO"] }).success).toBe(false);
+  });
+  it("modèle d'opération ou de transfert, montants en centimes", () => {
+    const op = recurringRuleCreateInput.parse({
+      rule: { freq: "MONTHLY", byMonthDay: 5 },
+      startDate: "2026-01-01",
+      template: { type: "expense", accountId: id, amount: "540", label: "Loyer" },
+    });
+    expect(op.template.amount).toBe(54000n);
+    expect(op.autoPost).toBe(false);
+    const tr = recurringRuleCreateInput.parse({
+      rule: { freq: "MONTHLY", byMonthDay: -1 },
+      startDate: "2026-01-01",
+      template: { type: "transfer", fromAccountId: id, toAccountId: id2, amount: "100" },
+    });
+    expect(tr.template).toMatchObject({
+      type: "transfer",
+      label: "Virement interne",
+      amount: 10000n,
+    });
+    expect(
+      recurringRuleCreateInput.safeParse({
+        rule: { freq: "MONTHLY" },
+        startDate: "2026-01-01",
+        template: { type: "refund", accountId: id, amount: "1", label: "x" },
+      }).success,
+    ).toBe(false);
   });
 });

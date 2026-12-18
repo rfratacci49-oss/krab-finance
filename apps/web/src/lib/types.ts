@@ -10,3 +10,7 @@ export type ProjectDetail = Outputs["project"]["get"];
 export type TransactionItem = Outputs["transaction"]["list"]["items"][number];
 export type Budget = NonNullable<Outputs["budget"]["get"]>;
 export type BudgetLine = Budget["lines"][number];
+export type RecurringRule = Outputs["recurring"]["list"][number];
+export type Upcoming = Outputs["recurring"]["upcoming"];
+export type UpcomingItem = Upcoming["items"][number];
+export type Forecast = Outputs["account"]["forecast"];

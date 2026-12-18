@@ -1,12 +1,14 @@
 import { useTRPC } from "@krab/api-client";
 import { divideRoundHalfEven, formatMoney, nextMonth, previousMonth } from "@krab/domain";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactElement, useMemo, useState } from "react";
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Snackbar, useSnackbar } from "@/components/Snackbar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import { UpcomingSection } from "@/components/UpcomingSection";
 import { currentMonth, formatMonth } from "@/dates";
 import { type Palette, fontSize, minTouchTarget, radius, spacing, useTheme } from "@/theme";
 import type { BudgetLine } from "@/types";
@@ -17,12 +19,21 @@ const GROUPS = [
   { group: "savings", title: "Épargne" },
 ] as const;
 
-/** US-8.4 : reste à dépenser du mois et avancement des enveloppes (hors revenus). */
+/**
+ * US-8.4 : reste à dépenser du mois et avancement des enveloppes (hors revenus).
+ * EPIC 9 : échéances récurrentes du mois, à valider ou ignorer.
+ */
 export default function Budgets() {
   const c = useTheme();
   const trpc = useTRPC();
   const [month, setMonth] = useState(currentMonth);
+  const queryClient = useQueryClient();
+  const snackbar = useSnackbar();
   const budget = useQuery(trpc.budget.get.queryOptions({ month }));
+  const refresh = () => {
+    void budget.refetch();
+    void queryClient.invalidateQueries({ queryKey: trpc.recurring.pathKey() });
+  };
 
   const sections = useMemo(() => {
     const lines = budget.data?.lines ?? [];
@@ -89,12 +100,7 @@ export default function Budgets() {
         sections={body ? [] : sections}
         keyExtractor={(l) => l.id}
         stickySectionHeadersEnabled={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={budget.isRefetching}
-            onRefresh={() => void budget.refetch()}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={budget.isRefetching} onRefresh={refresh} />}
         ListHeaderComponent={
           <>
             {summary ? (
@@ -132,8 +138,10 @@ export default function Budgets() {
           </Text>
         )}
         renderItem={({ item }) => <BudgetRow line={item} />}
+        ListFooterComponent={<UpcomingSection month={month} showMessage={snackbar.show} />}
         contentContainerStyle={styles.content}
       />
+      <Snackbar current={snackbar.current} onHide={snackbar.hide} />
     </SafeAreaView>
   );
 }
@@ -231,7 +239,12 @@ function BudgetRow({ line }: { line: BudgetLine }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  content: { paddingHorizontal: spacing[5], paddingBottom: spacing[8], gap: spacing[2] },
+  // Marge basse : la dernière échéance reste accessible sous le Snackbar.
+  content: {
+    paddingHorizontal: spacing[5],
+    paddingBottom: spacing[10] * 2 + spacing[4],
+    gap: spacing[2],
+  },
   monthNav: {
     flexDirection: "row",
     alignItems: "center",

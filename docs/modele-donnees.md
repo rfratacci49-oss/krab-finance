@@ -84,6 +84,7 @@ Tables Better Auth associées : `session`, `account_auth` (renommée pour évite
 | `transfer_id`                          | uuid?  | identifiant commun des deux jambes d'un transfert        |
 | `refund_of_id`                         | uuid?  | transaction d'origine d'un remboursement                 |
 | `recurring_rule_id`                    | uuid?  | transaction générée par une récurrence                   |
+| `occurrence_date`                      | date?  | échéance prévue par la récurrence (clé d'idempotence)    |
 | `status`                               | enum   | `planned` (à venir), `pending`, `cleared` (pointée)      |
 | `is_exceptional`                       | bool   | exclue des moyennes / prévisions                         |
 | `note`                                 | text?  | commentaire                                              |
@@ -137,7 +138,18 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 
 ### `recurring_rule` — dépenses/revenus récurrents
 
-`id`, `user_id`, `template` (jsonb : compte, montant, libellé, ventilations), `rrule` (RFC 5545, ex. mensuel le 5), `next_occurrence`, `end_date?`, `auto_post` (créer automatiquement ou proposer), `active`.
+| Colonne           | Type  | Notes                                                                                                                                                                                                                                                      |
+| ----------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `template`        | jsonb | validé par Zod, montants en chaînes de centimes. Opération : `type` (`expense`/`income`), compte, montant, libellé, catégorie ou ventilations, moyen de paiement, projet. Transfert : `type` = `transfer`, comptes source et destination, montant, libellé |
+| `rrule`           | text  | sous-ensemble RFC 5545 analysé par `packages/domain/src/recurrence.ts` : `FREQ=WEEKLY\|MONTHLY\|YEARLY`, `INTERVAL`, `BYMONTHDAY` (1..31, -1 = dernier jour ; 31 → dernier jour des mois courts), `BYDAY` (hebdo)                                          |
+| `start_date`      | date  | DTSTART (une date qui ne respecte pas la règle n'est pas une occurrence) ; obligatoire, sans défaut (0005)                                                                                                                                                 |
+| `next_occurrence` | date? | curseur de génération : première échéance pas encore générée ; null = terminée                                                                                                                                                                             |
+| `end_date`        | date? | ≥ `start_date` (contrainte)                                                                                                                                                                                                                                |
+| `auto_post`       | bool  | vrai : l'échéance est validée (`cleared`) automatiquement à sa date ; faux : proposée                                                                                                                                                                      |
+| `active`          | bool  | faux = en pause                                                                                                                                                                                                                                            |
+| `deleted_at`      | ts?   | suppression logique                                                                                                                                                                                                                                        |
+
+Chaque échéance est une `transaction` au statut `planned` portant `recurring_rule_id` et `occurrence_date` (date prévue par la règle ; `date` peut être ajustée à la validation). Un transfert récurrent produit les deux jambes liées. **Index unique partiel** `(recurring_rule_id, occurrence_date)` sur les écritures générées (jambe sortante pour un transfert), **y compris supprimées logiquement** : la génération est idempotente et une échéance ignorée n'est jamais régénérée. Les échéances `planned` n'affectent ni le solde réel ni les statistiques / budgets (R6) ; elles alimentent le solde prévisionnel. Contrainte `transaction_recurring_occurrence_check` : `recurring_rule_id IS NULL OR occurrence_date IS NOT NULL` (toute écriture générée porte son échéance). Une règle dont une référence devient inutilisable (compte, catégorie, moyen de paiement, projet archivé ou supprimé) est mise en pause à la génération (`active = false`, `next_occurrence = null`). Migrations : `0004_recurring_rules`, `0005_recurring_constraints` (retrait du `DEFAULT CURRENT_DATE` de `start_date`, contrainte ci-dessus, rattrapage `occurrence_date = date` des lignes antérieures).
 
 ### Tables techniques
 
@@ -162,6 +174,7 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 ## 4. Index principaux
 
 - `transaction (user_id, date desc)`, `transaction (account_id, date)`, `transaction (transfer_id)`
+- unique partiel `transaction (recurring_rule_id, occurrence_date)` (générées ; jambe sortante des transferts), `recurring_rule (user_id)`
 - `transaction_split (category_id)`, `transaction_split (project_id)`
 - `budget_line (budget_period_id)`, unique `budget_period (user_id, month)`
 - Recherche plein texte : index trigram sur `transaction.label`, `payee`.

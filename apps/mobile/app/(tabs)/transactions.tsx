@@ -222,11 +222,18 @@ function TransactionRow({
   const c = useTheme();
   const amount = formatMoney(tx.amount, { signDisplay: "exceptZero" });
   const sub = subtitle(tx, accounts, categories, showAccount);
+  // Échéance prévue (récurrence ou saisie « prévue ») : hors solde réel tant qu'elle n'est pas validée.
+  const planned = tx.status === "planned";
+  const status = planned
+    ? "prévue, pas encore débitée"
+    : tx.status === "pending"
+      ? "en attente"
+      : null;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${tx.label}, ${amount}, ${sub}`}
+      accessibilityLabel={[tx.label, amount, status, sub].filter(Boolean).join(", ")}
       accessibilityHint="Ouvre la fiche de la transaction"
       testID={`transaction-${tx.id}`}
       style={({ pressed }) => [
@@ -235,15 +242,33 @@ function TransactionRow({
       ]}
     >
       <View style={styles.rowText}>
-        <Text style={[styles.label, { color: c.text }]} numberOfLines={1}>
-          {tx.label}
-        </Text>
+        <View style={styles.labelLine}>
+          <Text style={[styles.label, styles.flexShrink, { color: c.text }]} numberOfLines={1}>
+            {tx.label}
+          </Text>
+          {planned ? (
+            <Text
+              style={[styles.badge, { color: c.primary, borderColor: c.primary }]}
+              testID="badge-prevue"
+            >
+              Prévue
+            </Text>
+          ) : null}
+        </View>
         <Text style={[styles.sub, { color: c.textMuted }]} numberOfLines={1}>
-          {tx.status === "planned" ? "Prévue · " : tx.status === "pending" ? "En attente · " : ""}
+          {tx.status === "pending" ? "En attente · " : ""}
           {sub}
         </Text>
       </View>
-      <Text style={[styles.amount, { color: amountColor(tx, c) }]}>{amount}</Text>
+      <Text
+        style={[
+          styles.amount,
+          planned && styles.plannedAmount,
+          { color: planned ? c.textMuted : amountColor(tx, c) },
+        ]}
+      >
+        {amount}
+      </Text>
     </Pressable>
   );
 }
@@ -269,6 +294,17 @@ const styles = StyleSheet.create({
     marginBottom: spacing[2],
   },
   rowText: { flex: 1, gap: 2 },
+  labelLine: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
+  flexShrink: { flexShrink: 1 },
+  badge: {
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing[1] + 2,
+    paddingVertical: 1,
+  },
+  plannedAmount: { fontStyle: "italic" },
   label: { fontSize: fontSize.base, fontWeight: "500" },
   sub: { fontSize: fontSize.xs },
   amount: { fontSize: fontSize.base, fontWeight: "600", fontVariant: ["tabular-nums"] },

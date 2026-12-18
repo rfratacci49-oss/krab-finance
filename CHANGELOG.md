@@ -6,6 +6,12 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Phase 6 — Transactions récurrentes (EPIC 9) :
+  - règles hebdomadaires, mensuelles (jour fixe ou dernier jour) et annuelles, pour les dépenses, revenus et transferts ;
+  - échéances proposées jusqu'à la fin du mois suivant, à valider (montant ajustable) ou ignorer, validation automatique facultative ;
+  - solde prévisionnel de fin de mois ;
+  - page Récurrences (Web), échéances du mois sur Budgets et le tableau de bord (Web et mobile) ;
+  - migrations `0004` et `0005`.
 - Phase 5 — Stabilisation :
   - export de toutes ses données (JSON) et suppression définitive du compte, purge des données expirées ;
   - écran Sécurité : sessions actives, déconnexion des autres appareils ;

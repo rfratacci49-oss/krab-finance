@@ -11,8 +11,10 @@ import { type ReactNode, useState } from "react";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { ProjectProgress, ProjectStatusBadge } from "@/components/project-progress";
 import { QueryError } from "@/components/query-error";
+import { UpcomingOccurrences } from "@/components/upcoming-occurrences";
 import { CHART_COLORS } from "@/lib/chart";
-import { bpToPercent, currentMonth, formatBp, money } from "@/lib/format";
+import { bpToPercent, currentMonth, formatBp, formatMonth, money } from "@/lib/format";
+import type { Forecast } from "@/lib/types";
 import { PageHeader } from "./page-header";
 
 // Recharts mesure le DOM : rendu côté client uniquement.
@@ -74,6 +76,9 @@ export function DashboardView() {
   const netWorth = useQuery(trpc.account.netWorth.queryOptions());
   const accounts = useQuery(trpc.account.list.queryOptions());
   const projects = useQuery(trpc.project.list.queryOptions());
+  // Solde prévisionnel : fin du mois affiché, ou du mois en cours pour un mois passé.
+  const forecastMonth = month < currentMonth() ? currentMonth() : month;
+  const forecast = useQuery(trpc.account.forecast.queryOptions({ month: forecastMonth }));
 
   const s = stats.data;
   const b = budget.data;
@@ -120,10 +125,10 @@ export function DashboardView() {
             onRetry={() => netWorth.refetch()}
           />
         ) : (
-          <Stat
-            label="Patrimoine total"
-            value={money(netWorth.data?.total ?? 0n)}
-            hint="Aujourd'hui, tous comptes inclus"
+          <NetWorthCard
+            total={netWorth.data?.total ?? 0n}
+            forecast={forecast.data}
+            month={forecastMonth}
           />
         )}
         {stats.error ? (
@@ -157,6 +162,8 @@ export function DashboardView() {
           </>
         )}
       </section>
+
+      <UpcomingOccurrences month={month} summary className="mt-4" />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel
@@ -429,5 +436,40 @@ export function DashboardView() {
         )}
       </section>
     </>
+  );
+}
+
+/** Patrimoine réel du jour et, s'il y a des échéances prévues, solde prévisionnel de fin de mois (R6). */
+function NetWorthCard({
+  total,
+  forecast,
+  month,
+}: {
+  total: bigint;
+  forecast: Forecast | undefined;
+  month: string;
+}) {
+  const planned = forecast ? forecast.total.plannedTotal !== 0n : false;
+  return (
+    <Card>
+      <p className="text-sm text-fg-muted">Patrimoine total</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{money(total)}</p>
+      <p className="mt-1 text-xs text-fg-muted">Aujourd&apos;hui, tous comptes inclus</p>
+      {forecast && planned ? (
+        <div className="mt-3 border-t border-border pt-2">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+            <span className="text-fg-muted">Prévu fin {formatMonth(month).toLowerCase()}</span>
+            <span className="font-semibold tabular-nums">
+              {money(forecast.total.forecastBalance)}
+            </span>
+          </p>
+          <p className="text-xs text-fg-muted">Inclut les échéances prévues du mois.</p>
+        </div>
+      ) : forecast ? (
+        <p className="mt-3 border-t border-border pt-2 text-xs text-fg-muted">
+          Aucune échéance prévue d&apos;ici la fin du mois.
+        </p>
+      ) : null}
+    </Card>
   );
 }

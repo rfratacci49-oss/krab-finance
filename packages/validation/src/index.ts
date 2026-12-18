@@ -2,7 +2,15 @@
  * Schémas Zod partagés : mêmes règles pour les formulaires (web, mobile) et l'API.
  * Les montants sont saisis en texte (« 12,50 ») et convertis en centimes `bigint`.
  */
-import { MoneyParseError, parseMoney } from "@krab/domain";
+import {
+  MAX_RECURRENCE_INTERVAL,
+  MoneyParseError,
+  RECURRENCE_FREQUENCIES,
+  RECURRENCE_WEEKDAYS,
+  RecurrenceError,
+  normalizeRule,
+  parseMoney,
+} from "@krab/domain";
 import { z } from "zod";
 
 // Validation sans compilation JIT (`new Function`) : compatible avec la CSP stricte du web
@@ -288,6 +296,128 @@ export const paymentMethodCreateInput = z.object({
     .regex(/^\d{4}$/, "4 chiffres")
     .nullish(),
   color: hexColor.nullish(),
+});
+
+// ── Récurrences ──────────────────────────────────────────────────────────────
+export const RECURRENCE_FREQUENCY_LABELS: Record<(typeof RECURRENCE_FREQUENCIES)[number], string> =
+  {
+    WEEKLY: "Toutes les semaines",
+    MONTHLY: "Tous les mois",
+    YEARLY: "Tous les ans",
+  };
+export const WEEKDAY_LABELS: Record<(typeof RECURRENCE_WEEKDAYS)[number], string> = {
+  MO: "Lundi",
+  TU: "Mardi",
+  WE: "Mercredi",
+  TH: "Jeudi",
+  FR: "Vendredi",
+  SA: "Samedi",
+  SU: "Dimanche",
+};
+
+/**
+ * Règle structurée (sous-ensemble RFC 5545, voir `@krab/domain` recurrence.ts) :
+ * MONTHLY + `byMonthDay` (1..31, -1 = dernier jour), WEEKLY + `byDay`, YEARLY (date de début).
+ * Sans `byMonthDay` / `byDay`, le jour de la date de début est utilisé.
+ */
+export const recurrenceRuleInput = z
+  .object({
+    freq: z.enum(RECURRENCE_FREQUENCIES),
+    interval: z.number().int().min(1).max(MAX_RECURRENCE_INTERVAL).default(1),
+    byMonthDay: z.number().int().min(-1).max(31).optional(),
+    byDay: z.array(z.enum(RECURRENCE_WEEKDAYS)).min(1).max(7).optional(),
+  })
+  .transform((rule, ctx) => {
+    try {
+      return normalizeRule(rule);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        message: e instanceof RecurrenceError ? e.message : "Règle de récurrence invalide",
+      });
+      return z.NEVER;
+    }
+  });
+
+const recurringLabel = z.string().trim().min(1, "Le libellé est requis").max(140);
+
+/** Modèle d'une dépense ou d'un revenu récurrent (mêmes champs qu'une transaction, sans date). */
+export const recurringOperationTemplate = z.object({
+  type: z.enum(["expense", "income"]),
+  accountId: z.uuid(),
+  amount: positiveMoneyInput,
+  label: recurringLabel,
+  payee: z.string().trim().max(140).nullish(),
+  categoryId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
+  projectCategoryId: z.uuid().nullish(),
+  splits: z.array(splitInput).min(1).max(20).optional(),
+  paymentMethodId: z.uuid().nullish(),
+  note: z.string().max(1000).nullish(),
+});
+
+/** Modèle d'un virement interne récurrent (ex. épargne mensuelle vers le Livret A). */
+export const recurringTransferTemplate = z
+  .object({
+    type: z.literal("transfer"),
+    fromAccountId: z.uuid(),
+    toAccountId: z.uuid(),
+    amount: positiveMoneyInput,
+    label: recurringLabel.default("Virement interne"),
+    note: z.string().max(1000).nullish(),
+  })
+  .refine((t) => t.fromAccountId !== t.toAccountId, {
+    message: "Choisis deux comptes différents",
+    path: ["toAccountId"],
+  });
+
+export const recurringTemplateInput = z.discriminatedUnion("type", [
+  recurringOperationTemplate,
+  recurringTransferTemplate,
+]);
+export type RecurringTemplateInput = z.input<typeof recurringTemplateInput>;
+
+const recurringRuleFields = z.object({
+  rule: recurrenceRuleInput,
+  startDate: isoDate,
+  endDate: isoDate.nullish(),
+  /** Vrai : l'échéance est validée automatiquement à sa date ; faux : elle est proposée. */
+  autoPost: z.boolean().default(false),
+  template: recurringTemplateInput,
+});
+const endAfterStart = {
+  check: (r: { startDate: string; endDate?: string | null }) =>
+    !r.endDate || r.endDate >= r.startDate,
+  params: { message: "La date de fin doit suivre la date de début", path: ["endDate"] },
+};
+export const recurringRuleCreateInput = recurringRuleFields.refine(
+  endAfterStart.check,
+  endAfterStart.params,
+);
+export type RecurringRuleCreateInput = z.input<typeof recurringRuleCreateInput>;
+/** Modification : remplace la règle ; seules les échéances futures non modifiées sont régénérées. */
+export const recurringRuleUpdateInput = recurringRuleFields
+  .extend({ id: z.uuid() })
+  .refine(endAfterStart.check, endAfterStart.params);
+export type RecurringRuleUpdateInput = z.input<typeof recurringRuleUpdateInput>;
+
+export const recurringConfirmInput = z.object({
+  transactionId: z.uuid(),
+  /** Montant réel (positif), si différent du montant prévu. */
+  amount: positiveMoneyInput.optional(),
+  /** Date réelle, si différente de l'échéance. */
+  date: isoDate.optional(),
+});
+export const recurringSkipInput = z.object({ transactionId: z.uuid() });
+/**
+ * Génération des échéances : jusqu'à la fin du mois suivant, ou jusqu'à la fin de `month` s'il est
+ * plus loin (12 mois au plus). Entrée facultative : `recurring.sync()`.
+ */
+export const recurringSyncInput = z.object({ month: monthKey.optional() }).optional();
+export const recurringConfirmAllInput = z.object({
+  month: monthKey,
+  /** Valide les échéances jusqu'à cette date incluse (défaut : aujourd'hui). */
+  upToDate: isoDate.optional(),
 });
 
 // ── Compte utilisateur (RGPD) ────────────────────────────────────────────────

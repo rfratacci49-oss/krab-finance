@@ -10,3 +10,6 @@ export type TransactionPage = Out<Api["transaction"]["list"]>;
 export type TransactionItem = TransactionPage["items"][number];
 export type Budget = NonNullable<Out<Api["budget"]["get"]>>;
 export type BudgetLine = Budget["lines"][number];
+export type Upcoming = Out<Api["recurring"]["upcoming"]>;
+export type Occurrence = Upcoming["items"][number];
+export type Forecast = Out<Api["account"]["forecast"]>;

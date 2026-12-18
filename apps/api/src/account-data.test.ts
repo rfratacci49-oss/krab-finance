@@ -113,6 +113,7 @@ suite("données personnelles", () => {
       userId,
       template: { amount: "-1000" },
       rrule: "FREQ=MONTHLY",
+      startDate: "2026-01-01",
     });
     return { userId, email, cookie, courant, expense, projet };
   }

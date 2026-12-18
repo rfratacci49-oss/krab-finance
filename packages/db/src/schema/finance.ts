@@ -184,19 +184,39 @@ export const projectCategory = pgTable("project_category", {
 });
 
 // ── Récurrences ─────────────────────────────────────────────────────────────
-export const recurringRule = pgTable("recurring_rule", {
-  id: id(),
-  userId: owner(),
-  /** Modèle de transaction (compte, montant en centimes sous forme de chaîne, libellé, ventilations). */
-  template: jsonb().notNull(),
-  /** Règle RFC 5545, ex. « FREQ=MONTHLY;BYMONTHDAY=5 ». */
-  rrule: text().notNull(),
-  nextOccurrence: date({ mode: "string" }),
-  endDate: date({ mode: "string" }),
-  autoPost: boolean().notNull().default(false),
-  active: boolean().notNull().default(true),
-  ...timestamps,
-});
+export const recurringRule = pgTable(
+  "recurring_rule",
+  {
+    id: id(),
+    userId: owner(),
+    /**
+     * Modèle validé par Zod (apps/api/src/services/recurring.ts), montants en chaînes de centimes :
+     * opération (`type` expense | income, compte, montant, libellé, catégorie ou ventilations…)
+     * ou transfert (`type` transfer, comptes source et destination, montant, libellé).
+     */
+    template: jsonb().notNull(),
+    /** Règle RFC 5545 (sous-ensemble, voir packages/domain/src/recurrence.ts), ex. « FREQ=MONTHLY;BYMONTHDAY=5 ». */
+    rrule: text().notNull(),
+    /**
+     * Point de départ de la règle (DTSTART), toujours fourni par l'API. Pas de défaut (0005) : le
+     * CURRENT_DATE de 0004 ne servait qu'à migrer les lignes antérieures à la phase 6.
+     */
+    startDate: date({ mode: "string" }).notNull(),
+    /** Curseur de génération : première occurrence pas encore générée (null = règle terminée). */
+    nextOccurrence: date({ mode: "string" }),
+    endDate: date({ mode: "string" }),
+    autoPost: boolean().notNull().default(false),
+    active: boolean().notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.userId),
+    check(
+      "recurring_rule_dates_check",
+      sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`,
+    ),
+  ],
+);
 
 // ── Transactions et ventilations ────────────────────────────────────────────
 export const transaction = pgTable(
@@ -225,6 +245,11 @@ export const transaction = pgTable(
     transferId: uuid(),
     refundOfId: uuid().references((): AnyPgColumn => transaction.id, { onDelete: "set null" }),
     recurringRuleId: uuid().references(() => recurringRule.id, { onDelete: "set null" }),
+    /**
+     * Date d'échéance prévue par la règle (la date réelle `date` peut être ajustée à la validation).
+     * Clé d'idempotence de la génération avec `recurringRuleId`.
+     */
+    occurrenceDate: date({ mode: "string" }),
     status: transactionStatus().notNull().default("cleared"),
     isExceptional: boolean().notNull().default(false),
     note: text(),
@@ -237,6 +262,16 @@ export const transaction = pgTable(
     index().on(t.userId, t.date),
     index().on(t.accountId, t.date),
     index().on(t.transferId),
+    /**
+     * Génération idempotente : une seule occurrence par règle et par échéance (pour un transfert,
+     * la jambe sortante). Les lignes supprimées logiquement (échéance ignorée) restent dans l'index :
+     * une échéance ignorée n'est jamais régénérée.
+     */
+    uniqueIndex("transaction_recurring_occurrence_unique")
+      .on(t.recurringRuleId, t.occurrenceDate)
+      .where(
+        sql`${t.recurringRuleId} IS NOT NULL AND (${t.type} <> 'transfer' OR ${t.amount} < 0)`,
+      ),
     check("transaction_amount_nonzero", sql`${t.amount} <> 0`),
     check(
       "transaction_sign_check",
@@ -245,6 +280,11 @@ export const transaction = pgTable(
     check(
       "transaction_transfer_check",
       sql`(${t.type} = 'transfer') = (${t.transferId} IS NOT NULL)`,
+    ),
+    /** Une écriture issue d'une règle porte toujours son échéance (clé d'idempotence). */
+    check(
+      "transaction_recurring_occurrence_check",
+      sql`${t.recurringRuleId} IS NULL OR ${t.occurrenceDate} IS NOT NULL`,
     ),
   ],
 );

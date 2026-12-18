@@ -23,6 +23,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { FormReferences } from "@/components/form-references";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { QueryError } from "@/components/query-error";
+import { UpcomingOccurrences } from "@/components/upcoming-occurrences";
 import { categoryOptions } from "@/lib/categories";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import {
@@ -112,41 +113,45 @@ export function BudgetsView() {
       ) : budget.error ? (
         <QueryError error={budget.error} what="le budget" onRetry={() => budget.refetch()} />
       ) : !budget.data ? (
-        <EmptyState
-          title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}
-          description="Reprends les enveloppes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
-          action={
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button loading={copy.isPending} onClick={() => copy.mutate({ month })}>
-                  <Copy className="size-4" aria-hidden /> Reprendre le mois précédent
-                </Button>
-                <Button
-                  variant="secondary"
-                  loading={create.isPending}
-                  onClick={() => create.mutate({ month })}
-                >
-                  Créer un budget vide
-                </Button>
+        <>
+          <EmptyState
+            title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}
+            description="Reprends les enveloppes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
+            action={
+              <div className="flex flex-col items-center gap-3">
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button loading={copy.isPending} onClick={() => copy.mutate({ month })}>
+                    <Copy className="size-4" aria-hidden /> Reprendre le mois précédent
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    loading={create.isPending}
+                    onClick={() => create.mutate({ month })}
+                  >
+                    Créer un budget vide
+                  </Button>
+                </div>
+                {copy.error ? (
+                  <p role="alert" className="text-sm text-danger">
+                    {copy.error.data?.code === "NOT_FOUND"
+                      ? "Aucun budget précédent à reprendre : crée un budget vide."
+                      : errorMessage(copy.error)}
+                  </p>
+                ) : null}
+                {create.error ? (
+                  <p role="alert" className="text-sm text-danger">
+                    {errorMessage(create.error, "Impossible de créer le budget.")}
+                  </p>
+                ) : null}
               </div>
-              {copy.error ? (
-                <p role="alert" className="text-sm text-danger">
-                  {copy.error.data?.code === "NOT_FOUND"
-                    ? "Aucun budget précédent à reprendre : crée un budget vide."
-                    : errorMessage(copy.error)}
-                </p>
-              ) : null}
-              {create.error ? (
-                <p role="alert" className="text-sm text-danger">
-                  {errorMessage(create.error, "Impossible de créer le budget.")}
-                </p>
-              ) : null}
-            </div>
-          }
-        />
+            }
+          />
+          <UpcomingOccurrences month={month} className="mt-6" />
+        </>
       ) : (
         <>
           <Summary budget={budget.data} onEditIncome={() => setIncomeOpen(true)} />
+          <UpcomingOccurrences month={month} className="mt-6" />
           <div className="mt-8 mb-3 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold">Enveloppes</h2>
             <Button onClick={() => setEditing("new")}>
