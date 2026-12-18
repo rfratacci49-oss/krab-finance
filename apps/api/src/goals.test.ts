@@ -332,7 +332,6 @@ suite("objectifs d'épargne", () => {
     }
     const project = await alice.api.project.create({
       name: "Vacances",
-      target: "800",
       startDate: "2026-12-01",
     });
     await expect(

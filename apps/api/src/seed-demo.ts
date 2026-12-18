@@ -55,10 +55,13 @@ const livret = (
 const vacancesProject = (
   await api.project.create({
     name: "Vacances d'été",
-    target: "1200",
     startDate: day(start, 1),
     status: "active",
-    categories: ["Transport", "Hébergement", "Sur place"],
+    expenses: [
+      { name: "Transport", amount: "300" },
+      { name: "Hébergement", amount: "600" },
+      { name: "Sur place", amount: "300" },
+    ],
   })
 ).id;
 

@@ -41,7 +41,7 @@ export async function assertOwned(
   }
 }
 
-/** Les catégories de projet doivent appartenir au projet indiqué (lui-même vérifié). */
+/** Les dépenses prévues doivent appartenir au projet indiqué (lui-même vérifié). */
 export async function assertProjectCategories(
   db: Db,
   userId: string,
@@ -50,7 +50,7 @@ export async function assertProjectCategories(
   for (const p of pairs) {
     if (!p.projectCategoryId) continue;
     if (!p.projectId)
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Catégorie de projet sans projet" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Dépense prévue sans projet" });
     const [row] = await db
       .select({ id: schema.projectCategory.id })
       .from(schema.projectCategory)
@@ -59,10 +59,11 @@ export async function assertProjectCategories(
         and(
           eq(schema.projectCategory.id, p.projectCategoryId),
           eq(schema.projectCategory.projectId, p.projectId),
+          isNull(schema.projectCategory.deletedAt),
           eq(schema.project.userId, userId),
         ),
       );
-    if (!row) throw notFound("Catégorie de projet");
+    if (!row) throw notFound("Dépense prévue");
   }
 }
 

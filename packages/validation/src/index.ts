@@ -235,17 +235,26 @@ export const PROJECT_STATUS_LABELS: Record<(typeof PROJECT_STATUSES)[number], st
   completed: "Terminé",
   archived: "Archivé",
 };
+/** Dépense prévue d'un projet (ex. « Canapé », 80 €) : le budget du projet en est la somme. */
+const plannedExpenseName = z.string().trim().min(1, "Le nom est requis").max(60);
+const plannedExpenseAmount = moneyInput.refine(
+  (v) => v >= 0n,
+  "Le montant doit être positif ou nul",
+);
+export const plannedExpenseInput = z.object({
+  name: plannedExpenseName,
+  amount: plannedExpenseAmount,
+});
 export const projectCreateInput = z
   .object({
     name: z.string().trim().min(1, "Le nom est requis").max(80),
     description: z.string().max(1000).nullish(),
-    target: moneyInput.refine((v) => v >= 0n, "Le montant doit être positif ou nul"),
     startDate: isoDate,
     endDate: isoDate.nullish(),
     status: z.enum(PROJECT_STATUSES).default("planned"),
     countsInMonthlyBudget: z.boolean().default(true),
     color: hexColor.nullish(),
-    categories: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+    expenses: z.array(plannedExpenseInput).max(50).default([]),
   })
   .refine((p) => !p.endDate || p.endDate >= p.startDate, {
     message: "La date de fin doit suivre la date de début",
@@ -255,12 +264,17 @@ export const projectUpdateInput = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80).optional(),
   description: z.string().max(1000).nullish(),
-  target: moneyInput.refine((v) => v >= 0n).optional(),
   startDate: isoDate.optional(),
   endDate: isoDate.nullish(),
   status: z.enum(PROJECT_STATUSES).optional(),
   countsInMonthlyBudget: z.boolean().optional(),
   color: hexColor.nullish(),
+});
+export const plannedExpenseCreateInput = plannedExpenseInput.extend({ projectId: z.uuid() });
+export const plannedExpenseUpdateInput = z.object({
+  id: z.uuid(),
+  name: plannedExpenseName.optional(),
+  amount: plannedExpenseAmount.optional(),
 });
 
 // ── Objectifs d'épargne ──────────────────────────────────────────────────────

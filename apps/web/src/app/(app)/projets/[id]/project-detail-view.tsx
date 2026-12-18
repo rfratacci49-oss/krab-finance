@@ -1,13 +1,11 @@
 "use client";
 
 import { useTRPC } from "@krab/api-client";
-import { abs, percentBasisPoints } from "@krab/domain";
+import { abs } from "@krab/domain";
 import {
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
-  ProgressBar,
   SelectField,
   Sheet,
   Skeleton,
@@ -17,18 +15,20 @@ import {
 } from "@krab/ui-web";
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS } from "@krab/validation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Archive, ArrowLeft, CalendarDays, Plus } from "lucide-react";
+import { Archive, ArrowLeft, CalendarDays, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { ProjectProgress, ProjectStatusBadge } from "@/components/project-progress";
 import { QueryError } from "@/components/query-error";
 import { FormReferences } from "@/components/form-references";
+import { PlannedExpenses } from "@/components/planned-expenses";
 import { TransactionForm } from "@/components/transaction-form";
 import { TransactionRow } from "@/components/transaction-row";
 import { useTransactionActions } from "@/components/use-transaction-actions";
 import { errorMessage } from "@/lib/errors";
-import { bpToPercent, formatBp, formatDate, money } from "@/lib/format";
-import type { TransactionItem } from "@/lib/types";
+import { formatBp, formatDate, money, moneyInputValue } from "@/lib/format";
+import type { ProjectDetail, TransactionItem } from "@/lib/types";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
 export function ProjectDetailView({ id }: { id: string }) {
@@ -41,9 +41,13 @@ export function ProjectDetailView({ id }: { id: string }) {
   const categories = useQuery(trpc.category.list.queryOptions());
   const projects = useQuery(trpc.project.list.queryOptions({ includeArchived: true }));
   const { requestDelete, duplicate, dialog } = useTransactionActions();
-  const [panel, setPanel] = useState<TransactionItem | "new" | null>(null);
+  const router = useRouter();
+  /** Saisie d'opération : modification, nouvelle dépense, ou achat d'une dépense prévue. */
+  const [panel, setPanel] = useState<
+    TransactionItem | "new" | { purchase: ProjectDetail["expenses"][number] } | null
+  >(null);
   const [archiving, setArchiving] = useState(false);
-  const [newCategory, setNewCategory] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const update = useMutation(
     trpc.project.update.mutationOptions({
@@ -55,11 +59,13 @@ export function ProjectDetailView({ id }: { id: string }) {
       onError: (e) => toast({ message: errorMessage(e), tone: "error" }),
     }),
   );
-  const addCategory = useMutation(
-    trpc.project.addCategory.mutationOptions({
+  const remove = useMutation(
+    trpc.project.delete.mutationOptions({
       onSuccess: async () => {
-        setNewCategory("");
+        setDeleting(false);
+        router.push("/projets");
         await invalidate();
+        toast({ message: "Projet supprimé", tone: "success" });
       },
       onError: (e) => toast({ message: errorMessage(e), tone: "error" }),
     }),
@@ -91,17 +97,8 @@ export function ProjectDetailView({ id }: { id: string }) {
     categories: categories.data ?? [],
     projects: projects.data ?? [],
   };
-  const categoryRows = [
-    ...p.categories.map((c) => ({ id: c.id, name: c.name, spent: c.spent })),
-    ...(p.uncategorizedSpent !== 0n
-      ? [{ id: "none", name: "Sans catégorie de projet", spent: p.uncategorizedSpent }]
-      : []),
-  ];
-
-  function onAddCategory(e: FormEvent) {
-    e.preventDefault();
-    if (newCategory.trim()) addCategory.mutate({ projectId: id, name: newCategory.trim() });
-  }
+  const editing = panel && panel !== "new" && !("purchase" in panel) ? panel : null;
+  const purchase = panel && panel !== "new" && "purchase" in panel ? panel.purchase : null;
 
   return (
     <>
@@ -143,16 +140,19 @@ export function ProjectDetailView({ id }: { id: string }) {
               <Archive className="size-4" aria-hidden /> Archiver
             </Button>
           ) : null}
+          <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
+            <Trash2 className="size-4" aria-hidden /> Supprimer
+          </Button>
         </div>
       </header>
 
       <section aria-label="Avancement" className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Budget cible" value={money(p.target)} />
         <Stat
-          label="Dépensé"
-          value={money(p.spent)}
-          hint={`${formatBp(p.progressBp)} de la cible`}
+          label="Total prévu"
+          value={money(p.target)}
+          hint={`${p.expenses.length} dépense${p.expenses.length > 1 ? "s" : ""} prévue${p.expenses.length > 1 ? "s" : ""}`}
         />
+        <Stat label="Dépensé" value={money(p.spent)} hint={`${formatBp(p.progressBp)} du prévu`} />
         <Stat
           label={p.remaining < 0n ? "Dépassement" : "Restant"}
           value={money(abs(p.remaining))}
@@ -163,53 +163,12 @@ export function ProjectDetailView({ id }: { id: string }) {
         <ProjectProgress project={p} />
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <section aria-labelledby="cats-title">
-          <h2 id="cats-title" className="mb-3 text-base font-semibold">
-            Par catégorie de projet
+      <div className="mt-8 grid gap-6 xl:grid-cols-2">
+        <section aria-labelledby="expenses-title">
+          <h2 id="expenses-title" className="mb-3 text-base font-semibold">
+            Dépenses prévues
           </h2>
-          <Card className="flex flex-col gap-4">
-            {categoryRows.length === 0 ? (
-              <p className="text-sm text-fg-muted">
-                Aucune catégorie de projet pour l&apos;instant.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-4">
-                {categoryRows.map((c) => {
-                  // Part de la cible consommée par la catégorie (points de base, @krab/domain).
-                  const bp = percentBasisPoints(c.spent, p.target);
-                  return (
-                    <li key={c.id}>
-                      <div className="mb-1 flex justify-between gap-2 text-sm">
-                        <span className="truncate">{c.name}</span>
-                        <span className="font-medium tabular-nums">{money(c.spent)}</span>
-                      </div>
-                      <ProgressBar
-                        percent={bpToPercent(bp)}
-                        label={`${c.name} : ${formatBp(bp)} de la cible`}
-                      />
-                      <p className="mt-1 text-xs text-fg-muted tabular-nums">
-                        {formatBp(bp)} de la cible
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <form onSubmit={onAddCategory} className="flex gap-2 border-t border-border pt-4">
-              <input
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="Nouvelle catégorie"
-                aria-label="Nouvelle catégorie de projet"
-                maxLength={60}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
-              />
-              <Button type="submit" variant="secondary" loading={addCategory.isPending}>
-                <Plus className="size-4" aria-hidden /> Ajouter
-              </Button>
-            </form>
-          </Card>
+          <PlannedExpenses project={p} onRecordPurchase={(e) => setPanel({ purchase: e })} />
         </section>
 
         <section aria-labelledby="txs-title">
@@ -266,7 +225,7 @@ export function ProjectDetailView({ id }: { id: string }) {
       <Sheet
         open={!!panel}
         onClose={() => setPanel(null)}
-        title={panel === "new" ? "Nouvelle dépense du projet" : "Modifier la transaction"}
+        title={editing ? "Modifier la transaction" : "Nouvelle dépense du projet"}
       >
         {panel ? (
           <FormReferences
@@ -274,12 +233,21 @@ export function ProjectDetailView({ id }: { id: string }) {
             what="les comptes, catégories et projets"
           >
             <TransactionForm
-              key={panel === "new" ? "new" : panel.id}
-              transaction={panel === "new" ? null : panel}
+              key={editing ? editing.id : purchase ? `purchase-${purchase.id}` : "new"}
+              transaction={editing}
               accounts={lookups.accounts}
               categories={lookups.categories}
               projects={lookups.projects}
-              defaults={{ projectId: id }}
+              defaults={
+                purchase
+                  ? {
+                      projectId: id,
+                      projectCategoryId: purchase.id,
+                      label: purchase.name,
+                      amount: purchase.planned > 0n ? moneyInputValue(purchase.planned) : "",
+                    }
+                  : { projectId: id }
+              }
               onDone={() => setPanel(null)}
             />
           </FormReferences>
@@ -293,6 +261,15 @@ export function ProjectDetailView({ id }: { id: string }) {
         loading={update.isPending}
         onConfirm={() => update.mutate({ id, status: "archived" })}
         onClose={() => setArchiving(false)}
+      />
+      <ConfirmDialog
+        open={deleting}
+        title={`Supprimer « ${p.name} » ?`}
+        description="Le projet et ses dépenses prévues seront supprimés définitivement. Les opérations déjà enregistrées restent dans tes comptes, budgets et statistiques, simplement sans projet."
+        confirmLabel="Supprimer le projet"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate({ id })}
+        onClose={() => setDeleting(false)}
       />
       {dialog}
     </>

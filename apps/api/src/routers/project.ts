@@ -1,10 +1,19 @@
-import { idInput, projectCreateInput, projectUpdateInput } from "@krab/validation";
+import {
+  idInput,
+  plannedExpenseCreateInput,
+  plannedExpenseUpdateInput,
+  projectCreateInput,
+  projectUpdateInput,
+} from "@krab/validation";
 import { z } from "zod";
 import {
-  addProjectCategory,
+  addPlannedExpense,
   createProject,
+  deletePlannedExpense,
+  deleteProject,
   getProject,
   listProjects,
+  updatePlannedExpense,
   updateProject,
 } from "../services/project";
 import { protectedProcedure, router } from "../trpc";
@@ -24,9 +33,17 @@ export const projectRouter = router({
   update: protectedProcedure
     .input(projectUpdateInput)
     .mutation(({ ctx, input }) => updateProject(ctx.db, ctx.userId, input)),
-  addCategory: protectedProcedure
-    .input(z.object({ projectId: z.uuid(), name: z.string().trim().min(1).max(60) }))
-    .mutation(({ ctx, input }) =>
-      addProjectCategory(ctx.db, ctx.userId, input.projectId, input.name),
-    ),
+  delete: protectedProcedure
+    .input(idInput)
+    .mutation(({ ctx, input }) => deleteProject(ctx.db, ctx.userId, input.id)),
+  /** Dépenses prévues : le budget du projet en est la somme. */
+  addExpense: protectedProcedure
+    .input(plannedExpenseCreateInput)
+    .mutation(({ ctx, input }) => addPlannedExpense(ctx.db, ctx.userId, input)),
+  updateExpense: protectedProcedure
+    .input(plannedExpenseUpdateInput)
+    .mutation(({ ctx, input }) => updatePlannedExpense(ctx.db, ctx.userId, input)),
+  deleteExpense: protectedProcedure
+    .input(idInput)
+    .mutation(({ ctx, input }) => deletePlannedExpense(ctx.db, ctx.userId, input.id)),
 });

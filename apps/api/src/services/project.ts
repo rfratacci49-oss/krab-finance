@@ -1,12 +1,28 @@
-/** Budgets projets (éphémères) : dépensé calculé à partir des ventilations affectées au projet. */
-import { and, asc, eq, inArray, isNull, ne, schema } from "@krab/db";
+/**
+ * Projets (budgets éphémères). Pas de budget fixe : le budget d'un projet est la somme de ses
+ * dépenses prévues (table `project_category`) ; le dépensé est calculé à partir des ventilations
+ * affectées au projet, rattachées ou non à une dépense prévue.
+ */
+import { and, asc, eq, inArray, isNull, ne, schema, sql } from "@krab/db";
 import { percentBasisPoints } from "@krab/domain";
-import type { projectCreateInput, projectUpdateInput } from "@krab/validation";
+import type {
+  plannedExpenseCreateInput,
+  plannedExpenseUpdateInput,
+  projectCreateInput,
+  projectUpdateInput,
+} from "@krab/validation";
 import { TRPCError } from "@trpc/server";
 import type { z } from "zod";
-import { type Db, type Tx, notFound, sumCents } from "./common";
+import { type Db, type Tx, audit, notFound, sumCents } from "./common";
 
-const { project, projectCategory, transaction, transactionSplit } = schema;
+/** Ventilations (de l'utilisateur) : sous-requête de filtrage par propriétaire. */
+const userTransactions = (db: Db, userId: string) =>
+  db.select({ id: transaction.id }).from(transaction).where(eq(transaction.userId, userId));
+
+const { project, projectCategory, recurringRule, savingsGoal, transaction, transactionSplit } =
+  schema;
+
+type DbWithTx = Db & { transaction: Tx["transaction"] };
 
 async function spentByProject(db: Db, userId: string, projectIds: string[]) {
   if (!projectIds.length) return [];
@@ -30,14 +46,36 @@ async function spentByProject(db: Db, userId: string, projectIds: string[]) {
     .groupBy(transactionSplit.projectId, transactionSplit.projectCategoryId);
 }
 
-function withProgress<T extends { target: bigint }>(p: T, spent: bigint) {
+/** Budget de chaque projet = Σ des dépenses prévues non supprimées (centimes). */
+async function plannedByProject(db: Db, projectIds: string[]) {
+  if (!projectIds.length) return new Map<string, bigint>();
+  const rows = await db
+    .select({ projectId: projectCategory.projectId, total: sumCents(projectCategory.planned) })
+    .from(projectCategory)
+    .where(and(inArray(projectCategory.projectId, projectIds), isNull(projectCategory.deletedAt)))
+    .groupBy(projectCategory.projectId);
+  return new Map(rows.map((r) => [r.projectId, r.total]));
+}
+
+function withProgress<T>(p: T, target: bigint, spent: bigint) {
   return {
     ...p,
+    /** Somme des dépenses prévues. */
+    target,
     spent,
-    remaining: p.target - spent,
-    progressBp: percentBasisPoints(spent, p.target),
-    overBudget: spent > p.target,
+    remaining: target - spent,
+    progressBp: percentBasisPoints(spent, target),
+    overBudget: spent > target,
   };
+}
+
+async function findProject(db: Db, userId: string, id: string) {
+  const [p] = await db
+    .select()
+    .from(project)
+    .where(and(eq(project.id, id), eq(project.userId, userId), isNull(project.deletedAt)));
+  if (!p) throw notFound("Projet");
+  return p;
 }
 
 export async function listProjects(db: Db, userId: string, includeArchived: boolean) {
@@ -48,43 +86,48 @@ export async function listProjects(db: Db, userId: string, includeArchived: bool
     .from(project)
     .where(and(...conds))
     .orderBy(asc(project.startDate));
-  const sums = await spentByProject(
-    db,
-    userId,
-    rows.map((r) => r.id),
-  );
+  const ids = rows.map((r) => r.id);
+  const [sums, planned] = await Promise.all([
+    spentByProject(db, userId, ids),
+    plannedByProject(db, ids),
+  ]);
   return rows.map((p) =>
-    withProgress(p, -sums.filter((s) => s.projectId === p.id).reduce((a, s) => a + s.total, 0n)),
+    withProgress(
+      p,
+      planned.get(p.id) ?? 0n,
+      -sums.filter((s) => s.projectId === p.id).reduce((a, s) => a + s.total, 0n),
+    ),
   );
 }
 
 export async function getProject(db: Db, userId: string, id: string) {
-  const [p] = await db
-    .select()
-    .from(project)
-    .where(and(eq(project.id, id), eq(project.userId, userId), isNull(project.deletedAt)));
-  if (!p) throw notFound("Projet");
-  const cats = await db
+  const p = await findProject(db, userId, id);
+  const items = await db
     .select()
     .from(projectCategory)
     .where(and(eq(projectCategory.projectId, id), isNull(projectCategory.deletedAt)))
-    .orderBy(asc(projectCategory.sortOrder));
+    .orderBy(asc(projectCategory.sortOrder), asc(projectCategory.createdAt));
   const sums = await spentByProject(db, userId, [id]);
-  const spentOf = (catId: string | null) =>
-    -sums.filter((s) => s.projectCategoryId === catId).reduce((a, s) => a + s.total, 0n);
+  const spentOf = (itemId: string | null) =>
+    -sums.filter((s) => s.projectCategoryId === itemId).reduce((a, s) => a + s.total, 0n);
+  const target = items.reduce((a, e) => a + e.planned, 0n);
   return {
-    ...withProgress(p, -sums.reduce((a, s) => a + s.total, 0n)),
-    categories: cats.map((c) => ({ ...c, spent: spentOf(c.id) })),
-    uncategorizedSpent: spentOf(null),
+    ...withProgress(p, target, -sums.reduce((a, s) => a + s.total, 0n)),
+    expenses: items.map((e) => {
+      const spent = spentOf(e.id);
+      return { ...e, spent, remaining: e.planned - spent };
+    }),
+    /** Dépenses du projet rattachées à aucune dépense prévue. */
+    unplannedSpent: spentOf(null),
   };
 }
 
 export async function createProject(
-  db: Db & { transaction: Tx["transaction"] },
+  db: DbWithTx,
   userId: string,
   input: z.output<typeof projectCreateInput>,
 ) {
-  const { categories, ...values } = input;
+  const { expenses, ...values } = input;
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(project)
@@ -96,10 +139,15 @@ export async function createProject(
         color: values.color ?? null,
       })
       .returning();
-    if (categories.length) {
-      await tx
-        .insert(projectCategory)
-        .values(categories.map((name, i) => ({ projectId: created!.id, name, sortOrder: i })));
+    if (expenses.length) {
+      await tx.insert(projectCategory).values(
+        expenses.map((e, i) => ({
+          projectId: created!.id,
+          name: e.name,
+          planned: e.amount,
+          sortOrder: i,
+        })),
+      );
     }
     return created!;
   });
@@ -111,11 +159,7 @@ export async function updateProject(
   input: z.output<typeof projectUpdateInput>,
 ) {
   const { id, ...values } = input;
-  const [current] = await db
-    .select({ startDate: project.startDate, endDate: project.endDate })
-    .from(project)
-    .where(and(eq(project.id, id), eq(project.userId, userId), isNull(project.deletedAt)));
-  if (!current) throw notFound("Projet");
+  const current = await findProject(db, userId, id);
   const start = values.startDate ?? current.startDate;
   const end = values.endDate === undefined ? current.endDate : values.endDate;
   if (end && end < start) {
@@ -133,8 +177,154 @@ export async function updateProject(
   return updated;
 }
 
-export async function addProjectCategory(db: Db, userId: string, projectId: string, name: string) {
-  await getProject(db, userId, projectId);
-  const [created] = await db.insert(projectCategory).values({ projectId, name }).returning();
+/**
+ * Suppression (logique) d'un projet. Les opérations affectées au projet sont conservées : elles
+ * restent dans les soldes, budgets mensuels et statistiques, simplement sans projet. Les objectifs
+ * d'épargne qui le finançaient sont détachés. Les règles récurrentes qui y pointent se mettent en
+ * pause à la génération suivante (« projet indisponible »).
+ */
+export async function deleteProject(db: DbWithTx, userId: string, id: string) {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [row] = await tx
+      .update(project)
+      .set({ deletedAt: now })
+      .where(and(eq(project.id, id), eq(project.userId, userId), isNull(project.deletedAt)))
+      .returning({ id: project.id, name: project.name });
+    if (!row) throw notFound("Projet");
+    // Le projet appartient à l'utilisateur : seules ses ventilations peuvent y être rattachées.
+    const detached = await tx
+      .update(transactionSplit)
+      .set({ projectId: null, projectCategoryId: null })
+      .where(
+        and(
+          eq(transactionSplit.projectId, id),
+          inArray(transactionSplit.transactionId, userTransactions(tx, userId)),
+        ),
+      )
+      .returning({ id: transactionSplit.id });
+    await tx
+      .update(savingsGoal)
+      .set({ projectId: null })
+      .where(and(eq(savingsGoal.projectId, id), eq(savingsGoal.userId, userId)));
+    await tx
+      .update(projectCategory)
+      .set({ deletedAt: now })
+      .where(and(eq(projectCategory.projectId, id), isNull(projectCategory.deletedAt)));
+    await audit(tx, userId, "project", id, "delete", {
+      name: row.name,
+      detachedSplits: detached.length,
+    });
+    return { id, deleted: true as const };
+  });
+}
+
+// ── Dépenses prévues ─────────────────────────────────────────────────────────
+
+async function findPlannedExpense(db: Db, userId: string, id: string) {
+  const [row] = await db
+    .select({ id: projectCategory.id, projectId: projectCategory.projectId })
+    .from(projectCategory)
+    .innerJoin(project, eq(project.id, projectCategory.projectId))
+    .where(
+      and(
+        eq(projectCategory.id, id),
+        isNull(projectCategory.deletedAt),
+        eq(project.userId, userId),
+        isNull(project.deletedAt),
+      ),
+    );
+  if (!row) throw notFound("Dépense prévue");
+  return row;
+}
+
+export async function addPlannedExpense(
+  db: Db,
+  userId: string,
+  input: z.output<typeof plannedExpenseCreateInput>,
+) {
+  await findProject(db, userId, input.projectId);
+  const [{ maxOrder }] = (await db
+    .select({ maxOrder: sql<number>`coalesce(max(${projectCategory.sortOrder}), -1)::int` })
+    .from(projectCategory)
+    .where(eq(projectCategory.projectId, input.projectId))) as [{ maxOrder: number }];
+  const [created] = await db
+    .insert(projectCategory)
+    .values({
+      projectId: input.projectId,
+      name: input.name,
+      planned: input.amount,
+      sortOrder: maxOrder + 1,
+    })
+    .returning();
   return created!;
+}
+
+export async function updatePlannedExpense(
+  db: Db,
+  userId: string,
+  input: z.output<typeof plannedExpenseUpdateInput>,
+) {
+  await findPlannedExpense(db, userId, input.id);
+  const [updated] = await db
+    .update(projectCategory)
+    .set({
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.amount !== undefined ? { planned: input.amount } : {}),
+    })
+    .where(and(eq(projectCategory.id, input.id), isNull(projectCategory.deletedAt)))
+    .returning();
+  if (!updated) throw notFound("Dépense prévue");
+  return updated;
+}
+
+/**
+ * Suppression d'une dépense prévue : le budget du projet baisse d'autant. Les opérations qui y
+ * étaient rattachées restent affectées au projet, « hors dépense prévue ».
+ */
+export async function deletePlannedExpense(db: DbWithTx, userId: string, id: string) {
+  return db.transaction(async (tx) => {
+    const row = await findPlannedExpense(tx, userId, id);
+    await tx
+      .update(projectCategory)
+      .set({ deletedAt: new Date() })
+      .where(eq(projectCategory.id, row.id));
+    await tx
+      .update(transactionSplit)
+      .set({ projectCategoryId: null })
+      .where(
+        and(
+          eq(transactionSplit.projectCategoryId, row.id),
+          inArray(transactionSplit.transactionId, userTransactions(tx, userId)),
+        ),
+      );
+    await detachFromRecurringTemplates(tx, userId, row.id);
+    return { id: row.id, deleted: true as const };
+  });
+}
+
+/**
+ * Les modèles des règles récurrentes qui visaient la dépense prévue la perdent (le projet reste) :
+ * sans cela, la règle se mettrait en pause à la génération suivante.
+ */
+async function detachFromRecurringTemplates(tx: Db, userId: string, expenseId: string) {
+  const rules = await tx
+    .select({ id: recurringRule.id, template: recurringRule.template })
+    .from(recurringRule)
+    .where(and(eq(recurringRule.userId, userId), isNull(recurringRule.deletedAt)));
+  const strip = (o: Record<string, unknown>) =>
+    o.projectCategoryId === expenseId ? { ...o, projectCategoryId: null } : o;
+  for (const r of rules) {
+    if (!r.template || typeof r.template !== "object") continue;
+    const t = r.template as Record<string, unknown>;
+    const next = strip({
+      ...t,
+      ...(Array.isArray(t.splits)
+        ? { splits: (t.splits as Record<string, unknown>[]).map(strip) }
+        : {}),
+    });
+    if (JSON.stringify(next) !== JSON.stringify(t)) {
+      await tx.update(recurringRule).set({ template: next }).where(eq(recurringRule.id, r.id));
+    }
+  }
 }

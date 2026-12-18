@@ -27,7 +27,7 @@ export function ProjectProgress({ project }: { project: Project }) {
     <ProgressBar
       percent={bpToPercent(project.progressBp)}
       tone={tone}
-      label={`${project.name} : ${formatBp(project.progressBp)} du budget dépensé`}
+      label={`${project.name} : ${formatBp(project.progressBp)} du prévu dépensé`}
     />
   );
 }

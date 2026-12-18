@@ -192,7 +192,7 @@ interface RefState {
   /** Moyen de paiement → compte de rattachement. */
   paymentMethods: Map<string, string>;
   projects: Set<string>;
-  /** Catégorie de projet → projet. */
+  /** Dépense prévue → projet. */
   projectCategories: Map<string, string>;
 }
 
@@ -226,9 +226,12 @@ async function loadRefState(db: Db, userId: string): Promise<RefState> {
         .select({ id: projectCategory.id, projectId: projectCategory.projectId })
         .from(projectCategory)
         .where(
-          inArray(
-            projectCategory.projectId,
-            projects.map((p) => p.id),
+          and(
+            inArray(
+              projectCategory.projectId,
+              projects.map((p) => p.id),
+            ),
+            isNull(projectCategory.deletedAt),
           ),
         )
     : [];

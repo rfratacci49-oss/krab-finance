@@ -83,9 +83,8 @@ suite("données personnelles", () => {
     await api.goal.create({ name: "Urgence", targetAmount: "3000", accountId: livret.id });
     const projet = await api.project.create({
       name: "Vacances",
-      target: "800",
       startDate: "2026-01-01",
-      categories: ["Billets"],
+      expenses: [{ name: "Billets", amount: "800" }],
     });
     const expense = await api.transaction.create({
       type: "expense",
@@ -187,8 +186,9 @@ suite("données personnelles", () => {
     ).toEqual(["-1000", "-234"]);
     expect(data.transactions).toHaveLength(3);
     expect(data.budgetLines[0]?.planned).toBe("30000");
-    expect(data.projects[0]?.target).toBe("80000");
+    expect(data.projects[0]?.name).toBe("Vacances");
     expect(data.projectCategories).toHaveLength(1);
+    expect(data.projectCategories[0]?.planned).toBe("80000");
     expect(data.paymentMethods).toHaveLength(1);
     expect(data.institutions).toHaveLength(1);
     expect(data.recurringRules).toHaveLength(1);

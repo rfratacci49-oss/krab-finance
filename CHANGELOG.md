@@ -6,6 +6,12 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Projets — dépenses prévues et suppression :
+  - plus de budget fixe : on liste les dépenses prévues (ex. canapé 80 €, four 250 €), le budget du projet en est la somme ;
+  - chaque dépense prévue montre ce qui a été payé (« À payer », « Payé », « Dépassé ») ; bouton pour enregistrer l'achat pré-rempli ;
+  - ajout, modification et suppression des dépenses prévues depuis le détail du projet ;
+  - bouton « Supprimer » le projet : ses opérations sont conservées, sans projet ;
+  - migrations `0008` (reprise des anciens budgets cibles) et `0009`.
 - Phase 6 — Import de relevés CSV :
   - Transactions → Importer : fichier lu sur l'appareil, colonnes détectées (séparateurs, Débit/Crédit, formats de date, Windows-1252) ;
   - doublons évités : réimport sans effet, doublons probables décochés, échéances prévues validées au lieu d'être recréées ;

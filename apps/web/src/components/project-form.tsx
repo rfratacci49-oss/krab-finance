@@ -9,29 +9,35 @@ import {
   TextField,
   useToast,
 } from "@krab/ui-web";
-import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, projectCreateInput } from "@krab/validation";
+import {
+  PROJECT_STATUSES,
+  PROJECT_STATUS_LABELS,
+  plannedExpenseInput,
+  projectCreateInput,
+} from "@krab/validation";
 import { useMutation } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { errorMessage, fieldErrors } from "@/lib/errors";
-import { todayIso } from "@/lib/format";
+import { money, todayIso } from "@/lib/format";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
-/** Création d'un projet (budget éphémère, P4). */
+/** Création d'un projet (P4) : pas de budget fixe, des dépenses prévues dont il est la somme. */
 export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
   const trpc = useTRPC();
   const toast = useToast();
   const invalidate = useInvalidateFinance();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [target, setTarget] = useState("");
   const [startDate, setStartDate] = useState(todayIso());
   const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState<(typeof PROJECT_STATUSES)[number]>("planned");
   const [counts, setCounts] = useState(true);
   const [color, setColor] = useState("#0ea5e9");
-  const [categories, setCategories] = useState<string[]>([]);
-  const [newCategory, setNewCategory] = useState("");
+  const [expenses, setExpenses] = useState<{ name: string; amount: bigint }[]>([]);
+  const [newName, setNewName] = useState("");
+  const [newAmount, setNewAmount] = useState("");
+  const [expenseError, setExpenseError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const create = useMutation(
@@ -44,24 +50,29 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
     }),
   );
 
-  function addCategory() {
-    const v = newCategory.trim();
-    if (v && !categories.includes(v) && categories.length < 20) setCategories([...categories, v]);
-    setNewCategory("");
+  function addExpense() {
+    const parsed = plannedExpenseInput.safeParse({ name: newName, amount: newAmount || "0" });
+    if (!parsed.success)
+      return setExpenseError(parsed.error.issues[0]?.message ?? "Saisie invalide");
+    if (expenses.length >= 50) return setExpenseError("50 dépenses prévues au plus");
+    setExpenseError(null);
+    setExpenses([...expenses, parsed.data]);
+    setNewName("");
+    setNewAmount("");
   }
+  const total = expenses.reduce((a, e) => a + e.amount, 0n);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const parsed = projectCreateInput.safeParse({
       name,
       description: description.trim() || null,
-      target: target || "0",
       startDate,
       endDate: endDate || null,
       status,
       countsInMonthlyBudget: counts,
       color,
-      categories,
+      expenses,
     });
     if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
     setErrors({});
@@ -72,7 +83,7 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <TextField
         label="Nom"
-        placeholder="Ex. Vacances en Bretagne"
+        placeholder="Ex. Déménagement"
         value={name}
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
@@ -84,14 +95,6 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
         placeholder="Facultatif"
         value={description}
         onChange={(e) => setDescription(e.target.value)}
-      />
-      <TextField
-        label="Budget cible (€)"
-        inputMode="decimal"
-        placeholder="0,00"
-        value={target}
-        onChange={(e) => setTarget(e.target.value)}
-        error={errors.target}
       />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
@@ -130,48 +133,72 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-sm font-medium">Catégories du projet</legend>
-        {categories.length ? (
-          <ul className="flex flex-wrap gap-1.5">
-            {categories.map((c) => (
-              <li
-                key={c}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted py-0.5 pr-1 pl-2.5 text-sm"
-              >
-                {c}
+        <legend className="mb-1.5 text-sm font-medium">Dépenses prévues</legend>
+        {expenses.length ? (
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+            {expenses.map((e, i) => (
+              <li key={i} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-sm">
+                <span className="min-w-0 flex-1 truncate">{e.name}</span>
+                <span className="tabular-nums">{money(e.amount)}</span>
                 <button
                   type="button"
-                  onClick={() => setCategories(categories.filter((x) => x !== c))}
-                  className="rounded-full p-0.5 text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary"
-                  aria-label={`Retirer ${c}`}
+                  onClick={() => setExpenses(expenses.filter((_, j) => j !== i))}
+                  className="rounded-full p-1 text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary"
+                  aria-label={`Retirer ${e.name}`}
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>
               </li>
             ))}
+            <li className="flex justify-between gap-2 py-1.5 pr-9 pl-3 text-sm font-semibold">
+              <span>Total prévu</span>
+              <span className="tabular-nums">{money(total)}</span>
+            </li>
           </ul>
         ) : (
-          <p className="text-xs text-fg-muted">Ex. Transport, Hébergement, Activités…</p>
+          <p className="text-xs text-fg-muted">
+            Ex. Canapé 80 €, Four 250 €… Le budget du projet est la somme de ses dépenses prévues ;
+            tu pourras en ajouter plus tard.
+          </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
-            value={newCategory}
-            onChange={(e) => setNewCategory(e.target.value)}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                addCategory();
+                addExpense();
               }
             }}
-            placeholder="Nouvelle catégorie"
-            aria-label="Nouvelle catégorie de projet"
+            placeholder="Ex. Canapé"
+            aria-label="Nom de la dépense prévue"
             maxLength={60}
-            className="h-10 flex-1 rounded-lg border border-border bg-surface px-3 text-sm placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
+            className="h-10 min-w-0 flex-1 basis-40 rounded-lg border border-border bg-surface px-3 text-sm placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
           />
-          <Button type="button" variant="secondary" onClick={addCategory}>
+          <input
+            value={newAmount}
+            onChange={(e) => setNewAmount(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addExpense();
+              }
+            }}
+            inputMode="decimal"
+            placeholder="0,00 €"
+            aria-label="Montant prévu (€)"
+            className="h-10 w-28 rounded-lg border border-border bg-surface px-3 text-right text-sm tabular-nums placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
+          />
+          <Button type="button" variant="secondary" onClick={addExpense}>
             <Plus className="size-4" aria-hidden /> Ajouter
           </Button>
         </div>
+        {expenseError ? (
+          <p className="text-xs text-danger" role="alert">
+            {expenseError}
+          </p>
+        ) : null}
       </fieldset>
 
       <CheckboxField

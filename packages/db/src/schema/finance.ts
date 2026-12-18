@@ -146,6 +146,10 @@ export const category = pgTable(
 );
 
 // ── Projets (budgets éphémères) ─────────────────────────────────────────────
+/**
+ * Pas de budget fixe : le budget d'un projet est la somme de ses dépenses prévues
+ * (`project_category.planned`), calculée à la lecture (apps/api/src/services/project.ts).
+ */
 export const project = pgTable(
   "project",
   {
@@ -153,7 +157,6 @@ export const project = pgTable(
     userId: owner(),
     name: text().notNull(),
     description: text(),
-    target: money().notNull(),
     currency: currency(),
     startDate: date({ mode: "string" }).notNull(),
     endDate: date({ mode: "string" }),
@@ -167,21 +170,34 @@ export const project = pgTable(
   },
   (t) => [
     index().on(t.userId),
-    check("project_target_positive", sql`${t.target} >= 0`),
     check("project_dates_check", sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`),
   ],
 );
 
-export const projectCategory = pgTable("project_category", {
-  id: id(),
-  projectId: uuid()
-    .notNull()
-    .references(() => project.id, { onDelete: "cascade" }),
-  name: text().notNull(),
-  planned: money(),
-  sortOrder: integer().notNull().default(0),
-  ...timestamps,
-});
+/**
+ * Dépense prévue d'un projet (ex. « Canapé », 80 €). Le nom de table historique est conservé :
+ * les ventilations s'y rattachent par `transaction_split.project_category_id`.
+ */
+export const projectCategory = pgTable(
+  "project_category",
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** Montant prévu, en centimes. */
+    planned: money()
+      .notNull()
+      .default(sql`0`),
+    sortOrder: integer().notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.projectId),
+    check("project_category_planned_positive", sql`${t.planned} >= 0`),
+  ],
+);
 
 // ── Objectifs d'épargne ─────────────────────────────────────────────────────
 /**

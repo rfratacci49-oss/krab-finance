@@ -132,12 +132,14 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 
 ### `project` — budget éphémère
 
-`id`, `user_id`, `name`, `description`, `target_minor`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif).
-**Dépensé** = Σ ventilations avec `project_id` ; **restant** = cible − dépensé ; **avancement** = dépensé / cible.
+`id`, `user_id`, `name`, `description`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `count_in_monthly_budget`, `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif), `deleted_at?`.
+Pas de budget fixe : **budget (total prévu)** = Σ `planned` des dépenses prévues non supprimées, calculé à la lecture. **Dépensé** = Σ ventilations avec `project_id` ; **restant** = prévu − dépensé ; **avancement** = dépensé / prévu.
+**Suppression** (logique) : les ventilations du projet sont détachées (`project_id` et `project_category_id` à null) et restent dans soldes, budgets et statistiques ; les objectifs d'épargne liés sont détachés ; les dépenses prévues sont supprimées logiquement.
+Migrations `0008_project_planned_expenses_data` (la part d'un ancien `target` non couverte par des dépenses prévues devient une dépense prévue « Budget global ») et `0009_project_drop_target` (suppression de `target`).
 
-### `project_category`
+### `project_category` — dépense prévue
 
-`id`, `project_id`, `name` (« Billets d'avion », « Hébergement »), `planned_minor?`, `sort_order`.
+`id`, `project_id`, `name` (« Canapé », « Four »), `planned` (centimes, ≥ 0, défaut 0), `sort_order`, `deleted_at?`. Nom de table historique conservé. Une ventilation peut s'y rattacher (`transaction_split.project_category_id`) : la dépense prévue affiche alors son réel (payé, dépassé). Supprimer une dépense prévue détache ses ventilations, qui restent affectées au projet (« hors dépenses prévues »).
 
 ### `recurring_rule` — dépenses/revenus récurrents
 

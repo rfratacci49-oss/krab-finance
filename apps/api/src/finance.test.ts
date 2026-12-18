@@ -64,9 +64,11 @@ suite("scénario financier", () => {
     vacances = (
       await api.project.create({
         name: "Vacances",
-        target: "800",
         startDate: "2026-01-01",
-        categories: ["Billets"],
+        expenses: [
+          { name: "Billets", amount: "500" },
+          { name: "Hôtel", amount: "300" },
+        ],
       })
     ).id;
 
@@ -789,6 +791,177 @@ suite("scénario financier", () => {
       );
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    });
+  });
+
+  describe("projets : dépenses prévues et suppression", () => {
+    async function setup() {
+      const u = await newUser();
+      const cc = (
+        await u.api.account.create({
+          name: "Courant",
+          type: "checking",
+          initialBalance: "2000",
+          openingDate: "2026-01-01",
+        })
+      ).id;
+      const p = await u.api.project.create({
+        name: "Déménagement",
+        startDate: "2026-03-01",
+        expenses: [{ name: "Canapé", amount: "80" }],
+      });
+      return { ...u, cc, projectId: p.id };
+    }
+
+    it("le budget est la somme des dépenses prévues ; chaque dépense suit son réel", async () => {
+      const u = await setup();
+      const four = await u.api.project.addExpense({
+        projectId: u.projectId,
+        name: "Four",
+        amount: "249,99",
+      });
+      let p = await u.api.project.get({ id: u.projectId });
+      expect(p.target).toBe(32999n);
+      expect(p.expenses.map((e) => [e.name, e.planned])).toEqual([
+        ["Canapé", 8000n],
+        ["Four", 24999n],
+      ]);
+      const canape = p.expenses[0]!;
+
+      // Achat du canapé (95 €) rattaché à sa dépense prévue, achat imprévu sans rattachement.
+      await u.api.transaction.create({
+        type: "expense",
+        accountId: u.cc,
+        amount: "95",
+        date: "2026-03-05",
+        label: "Canapé",
+        categoryId: u.cat("Courses"),
+        projectId: u.projectId,
+        projectCategoryId: canape.id,
+      });
+      await u.api.transaction.create({
+        type: "expense",
+        accountId: u.cc,
+        amount: "12",
+        date: "2026-03-06",
+        label: "Cartons",
+        categoryId: u.cat("Courses"),
+        projectId: u.projectId,
+      });
+      p = await u.api.project.get({ id: u.projectId });
+      expect(p.spent).toBe(10700n);
+      expect(p.remaining).toBe(22299n);
+      expect(p.unplannedSpent).toBe(1200n);
+      expect(p.expenses.find((e) => e.name === "Canapé")).toMatchObject({
+        spent: 9500n,
+        remaining: -1500n,
+      });
+
+      await u.api.project.updateExpense({ id: four.id, amount: "300" });
+      const [listed] = await u.api.project.list();
+      expect(listed!.target).toBe(38000n);
+
+      // Une règle récurrente rattachée à la dépense prévue ne doit pas se mettre en pause.
+      await u.api.recurring.create({
+        rule: { freq: "MONTHLY", byMonthDay: 10 },
+        startDate: "2026-03-01",
+        template: {
+          type: "expense",
+          accountId: u.cc,
+          amount: "10",
+          label: "Crédit canapé",
+          projectId: u.projectId,
+          projectCategoryId: canape.id,
+        },
+      });
+
+      // Supprimer une dépense prévue baisse le budget ; son achat reste dans le projet.
+      await u.api.project.deleteExpense({ id: canape.id });
+      await u.api.recurring.sync();
+      const [rule] = await u.api.recurring.list();
+      expect(rule).toMatchObject({ active: true, pausedReason: null });
+      expect(rule!.template).toMatchObject({ projectId: u.projectId, projectCategoryId: null });
+      p = await u.api.project.get({ id: u.projectId });
+      expect(p.target).toBe(30000n);
+      expect(p.spent).toBe(10700n);
+      expect(p.unplannedSpent).toBe(10700n);
+      await expect(u.api.project.updateExpense({ id: canape.id, name: "X" })).rejects.toThrow(
+        /introuvable/,
+      );
+      await expect(
+        u.api.transaction.create({
+          type: "expense",
+          accountId: u.cc,
+          amount: "1",
+          date: "2026-03-07",
+          label: "X",
+          projectId: u.projectId,
+          projectCategoryId: canape.id,
+        }),
+      ).rejects.toThrow(/introuvable/);
+    });
+
+    it("supprimer un projet garde ses opérations dans les soldes et statistiques", async () => {
+      const u = await setup();
+      const goal = await u.api.goal.create({
+        name: "Épargne déménagement",
+        targetAmount: "500",
+        projectId: u.projectId,
+      });
+      const tx = await u.api.transaction.create({
+        type: "expense",
+        accountId: u.cc,
+        amount: "80",
+        date: "2026-03-05",
+        label: "Canapé",
+        categoryId: u.cat("Courses"),
+        projectId: u.projectId,
+      });
+      const expenseBefore = (await u.api.stats.month({ month: "2026-03" })).expense;
+
+      await expect(u.api.project.delete({ id: u.projectId })).resolves.toMatchObject({
+        deleted: true,
+      });
+      await expect(u.api.project.get({ id: u.projectId })).rejects.toThrow(/introuvable/);
+      expect(await u.api.project.list({ includeArchived: true })).toEqual([]);
+      const kept = await u.api.transaction.get({ id: tx.id });
+      expect(kept.amount).toBe(-8000n);
+      expect(kept.splits.every((s) => s.projectId === null && s.projectCategoryId === null)).toBe(
+        true,
+      );
+      expect((await u.api.stats.month({ month: "2026-03" })).expense).toBe(expenseBefore);
+      expect((await u.api.account.list()).find((a) => a.id === u.cc)!.currentBalance).toBe(192000n);
+      const { goals } = await u.api.goal.list();
+      expect(goals.find((g) => g.id === goal.id)?.projectId).toBeNull();
+      // L'opération reste modifiable (plus de référence vers le projet supprimé).
+      await expect(
+        u.api.transaction.update({
+          id: tx.id,
+          type: "expense",
+          accountId: u.cc,
+          amount: "85",
+          date: "2026-03-05",
+          label: "Canapé",
+        }),
+      ).resolves.toMatchObject({ amount: -8500n });
+      await expect(u.api.project.delete({ id: u.projectId })).rejects.toThrow(/introuvable/);
+    });
+
+    it("isolation : un autre utilisateur ne peut ni supprimer le projet ni toucher ses dépenses prévues", async () => {
+      const u = await setup();
+      const other = await newUser();
+      const [expense] = (await u.api.project.get({ id: u.projectId })).expenses;
+      await expect(other.api.project.delete({ id: u.projectId })).rejects.toThrow(/introuvable/);
+      await expect(
+        other.api.project.addExpense({ projectId: u.projectId, name: "X", amount: "1" }),
+      ).rejects.toThrow(/introuvable/);
+      await expect(
+        other.api.project.updateExpense({ id: expense!.id, amount: "1000" }),
+      ).rejects.toThrow(/introuvable/);
+      await expect(other.api.project.deleteExpense({ id: expense!.id })).rejects.toThrow(
+        /introuvable/,
+      );
+      expect((await u.api.project.get({ id: u.projectId })).target).toBe(8000n);
     });
   });
 });
