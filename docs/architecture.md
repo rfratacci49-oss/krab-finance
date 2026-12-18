@@ -115,6 +115,8 @@ krab-finance/
 
 **Décision (17/12/2026) : cloud géré, région UE** (option 1 ci-dessous). Les prestataires précis seront fixés en phase 2.
 
+**Mise en ligne gratuite (18/12/2026, proposé)** : Vercel Hobby sert le site et l'API embarquée sur le même domaine, base Neon Free, tout à Francfort. Voir l'[ADR 0010](adr/0010-hebergement-gratuit-vercel-neon.md) et le guide [`docs/deploiement.md`](deploiement.md).
+
 Options étudiées :
 
 1. **Cloud géré** (ex. Vercel pour le web, Railway/Fly/Render pour l'API, Neon/Supabase pour PostgreSQL, région UE) : simple, quelques €/mois, sauvegardes incluses.

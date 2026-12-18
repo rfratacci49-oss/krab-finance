@@ -13,3 +13,4 @@ Chaque décision structurante est consignée ici (format Michael Nygard : Contex
 | 0007 | UI : Tailwind + shadcn/ui (web), NativeWind (mobile), Recharts / Victory Native | Accepté |
 | 0008 | Mobile : styles natifs, biométrie et aperçu web pour les tests                  | Accepté |
 | 0009 | Export Excel / CSV sans dépendance                                              | Accepté |
+| 0010 | Hébergement gratuit : Vercel (site + API embarquée) et Neon                     | Proposé |
