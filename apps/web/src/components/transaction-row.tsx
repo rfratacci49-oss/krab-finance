@@ -2,7 +2,7 @@
 
 import { abs } from "@krab/domain";
 import { Badge, cn } from "@krab/ui-web";
-import { ArrowRightLeft, Copy, Pencil, Scale, Trash2 } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, Copy, Pencil, Scale, Trash2 } from "lucide-react";
 import { categoryColor, categoryLabel } from "@/lib/categories";
 import { money, signedMoney } from "@/lib/format";
 import type { Account, Category, Project, TransactionItem } from "@/lib/types";
@@ -41,6 +41,8 @@ export function TransactionRow({
   const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? "Compte";
   const isTransfer = tx.type === "transfer";
   const isAdjustment = tx.type === "adjustment";
+  /** Échéance prévue (R6) : ni dans le solde réel ni dans les statistiques tant qu'elle n'est pas validée. */
+  const isPlanned = tx.status === "planned";
   const editable = !isTransfer && !isAdjustment;
   const firstSplit = tx.splits[0];
   const split = tx.splits.length > 1;
@@ -77,13 +79,23 @@ export function TransactionRow({
     "grid size-11 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary md:size-8";
 
   return (
-    <li className="group flex flex-wrap items-center gap-x-3 px-4 py-3 sm:flex-nowrap sm:px-5">
+    <li
+      className={cn(
+        "group flex flex-wrap items-center gap-x-3 px-4 py-3 sm:flex-nowrap sm:px-5",
+        isPlanned && "bg-surface-muted/50",
+      )}
+    >
       <span
-        className="grid size-9 shrink-0 place-items-center rounded-full"
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-full",
+          isPlanned && "border border-dashed border-current",
+        )}
         style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
         aria-hidden
       >
-        {isTransfer ? (
+        {isPlanned ? (
+          <CalendarClock className="size-4" />
+        ) : isTransfer ? (
           <ArrowRightLeft className="size-4" />
         ) : isAdjustment ? (
           <Scale className="size-4" />
@@ -106,7 +118,11 @@ export function TransactionRow({
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
           <span className="truncate">{subtitle}</span>
           {tx.type === "refund" ? <Badge tone="income">Remboursement</Badge> : null}
-          {tx.status === "planned" ? <Badge>Prévue</Badge> : null}
+          {isPlanned ? (
+            <Badge tone="primary" className="border-dashed">
+              Prévue
+            </Badge>
+          ) : null}
           {tx.status === "pending" ? <Badge>En attente</Badge> : null}
           {projectIds.map((id) => (
             <Badge key={id} tone="primary">
@@ -115,7 +131,14 @@ export function TransactionRow({
           ))}
         </div>
       </div>
-      <p className={cn("shrink-0 text-right font-semibold tabular-nums", amountTone[tx.type])}>
+      <p
+        className={cn(
+          "shrink-0 text-right font-semibold tabular-nums",
+          amountTone[tx.type],
+          isPlanned && "font-medium italic",
+        )}
+        title={isPlanned ? "Prévue : pas encore comptée dans le solde" : undefined}
+      >
         {isTransfer && mergeTransfer ? money(abs(tx.amount)) : signedMoney(tx.amount)}
       </p>
       {/* Sous sm, les actions (cibles de 44 px) passent sous le libellé pour ne pas le tronquer. */}

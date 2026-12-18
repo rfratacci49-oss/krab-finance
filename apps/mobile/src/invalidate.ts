@@ -14,12 +14,15 @@ export function useInvalidateFinance() {
       Promise.all(
         [
           trpc.transaction.pathKey(),
+          // Couvre aussi account.forecast (solde prévisionnel fin de mois).
           trpc.account.pathKey(),
           trpc.budget.pathKey(),
           trpc.stats.pathKey(),
           trpc.project.pathKey(),
           // Catégories récentes de l'ajout rapide : dérivées des dernières transactions.
           trpc.category.recent.pathKey(),
+          // Échéances récurrentes (validées, ignorées, ou modifiées via une transaction).
+          trpc.recurring.pathKey(),
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),
     [trpc, queryClient],
