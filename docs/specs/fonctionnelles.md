@@ -12,6 +12,7 @@
 | Budgets projets                                                             | ✅         | consultation + affectation                           |
 | Dashboard & graphiques                                                      | ✅ complet | synthèse « reste à dépenser »                        |
 | Récurrences                                                                 | ✅         | validation des échéances proposées                   |
+| Objectifs d'épargne                                                         | ✅         | consultation (progression, effort mensuel)           |
 | Notifications                                                               | réglages   | réception                                            |
 
 ## 2. Règles métier et cas particuliers
@@ -55,6 +56,17 @@
 - **R20** Ajustement manuel de solde = transaction `adjustment` (écart), exclue des statistiques, visible dans l'historique.
 - **R21** Archiver un compte : interdit si solde ≠ 0 sans confirmation ; historique conservé ; exclu des listes de saisie.
 
+### Objectifs d'épargne
+
+- **G1** Un objectif a un nom, une cible (> 0), et facultativement une date cible, un compte lié, un projet financé, une couleur et une icône. Il n'est qu'une **vue** : il ne crée aucune écriture et ne change ni soldes, ni statistiques, ni budgets, ni patrimoine.
+- **G2** Une seule source de progression : **compte lié** (part de son solde) **ou** montant « déjà mis de côté » saisi à la main, jamais les deux. Choisir un compte efface le montant saisi. Un montant saisi est déclaratif : si l'argent est sur un compte suivi, lier ce compte.
+- **G3** Répartition sans double comptage : le solde réel positif d'un compte (hors opérations prévues, R6) est attribué à ses objectifs actifs **par ordre de priorité** ; chacun reçoit au plus sa cible, le reste passe au suivant ; le surplus reste « non affecté ». Un retrait réduit d'abord le moins prioritaire. Σ des parts ≤ solde.
+- **G4** La priorité se change par glisser-déposer (réordonnancement) ; la répartition suit immédiatement.
+- **G5** Effort mensuel = (cible − atteint) ÷ mois restants, arrondi au centime supérieur. Mois restants = mois entre le mois courant et celui de la date cible (au moins 1) : l'épargne du mois courant est supposée déjà sur le compte. Sans date cible : pas d'effort, statut « sans échéance ». Plusieurs objectifs d'un même compte : les efforts s'additionnent.
+- **G6** Statut : **atteint** ; **en avance** si l'atteint est au moins au niveau d'une progression linéaire de la création à la date cible ; **en retard** sinon, si la date est passée, ou si la date d'atteinte estimée au rythme actuel dépasse la date cible ; **sans échéance**. Date d'atteinte estimée (mois) d'après l'épargne moyenne des 3 derniers mois complets vers le compte (transferts nets), en tenant compte des objectifs prioritaires ; aucune estimation si cette épargne est nulle ou négative. Progression prévue fin de mois : même répartition sur le solde prévisionnel (R6).
+- **G7** Terminer un objectif le fige « atteint » et le retire du partage (son argent revient aux suivants) ; l'archiver le masque (part nulle). Les deux sont réversibles. Si le compte lié est archivé ou supprimé, la progression tombe à 0 avec un avertissement : choisir un autre compte. Suppression logique.
+- **G8** « Programmer l'épargne » propose un virement mensuel (compte courant → compte de l'objectif, montant = effort mensuel, le 1er de chaque mois du mois suivant à la date cible), à valider comme toute récurrence ; rien n'est créé sans action de l'utilisateur.
+
 ## 3. Parcours utilisateurs principaux
 
 ### P1 — Ajouter une dépense sur mobile (objectif : < 5 s, 3 gestes)
@@ -77,6 +89,7 @@ Dashboard : revenus, dépenses, reste à dépenser, enveloppes par % consommé, 
 ### P4 — Mettre de côté et suivre un projet (ex. Vacances)
 
 Créer le projet (cible, dates, catégories), alimenter un livret dédié par transferts mensuels, affecter les dépenses au projet, suivre l'avancement.
+Avec un **objectif d'épargne** lié au livret et au projet : Objectifs → Nouveau → nom, cible, date, livret → l'écran affiche l'atteint (part du livret), l'effort mensuel, le statut et la date estimée → « Programmer l'épargne » pré-remplit un virement récurrent (G8). Le jour du départ, les dépenses sont affectées au projet ; l'objectif est marqué terminé (G7).
 
 ### P5 — Faire un transfert vers l'épargne
 
@@ -93,3 +106,4 @@ Compte → « Ajuster le solde » → saisir le solde bancaire réel → l'écar
 - **Reste à dépenser** : ce qu'il reste dans les enveloppes de dépenses variables.
 - **Reste à vivre** : revenus − charges fixes (notion du fichier Excel).
 - **Transfert** : mouvement entre deux comptes de l'utilisateur, neutre pour les statistiques.
+- **Objectif d'épargne** : cible à atteindre, financée par la part d'un compte (par priorité) ou par un montant saisi ; vue calculée, jamais une écriture.

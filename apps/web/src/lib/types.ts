@@ -14,3 +14,7 @@ export type RecurringRule = Outputs["recurring"]["list"][number];
 export type Upcoming = Outputs["recurring"]["upcoming"];
 export type UpcomingItem = Upcoming["items"][number];
 export type Forecast = Outputs["account"]["forecast"];
+export type GoalList = Outputs["goal"]["list"];
+export type Goal = GoalList["goals"][number];
+export type GoalAccount = GoalList["accounts"][number];
+export type GoalSuggestion = Outputs["goal"]["suggestRecurring"];

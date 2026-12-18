@@ -5,13 +5,17 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactElement, useMemo } from "react";
 import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { GoalsSection } from "@/components/GoalsSection";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { currentMonth, formatMonth } from "@/dates";
 import { fontSize, radius, spacing, useTheme } from "@/theme";
 import type { Account } from "@/types";
 
-/** US-8.3 : patrimoine total et soldes des comptes, groupés par type ; solde prévu fin de mois (EPIC 9). */
+/**
+ * US-8.3 : patrimoine total et soldes des comptes, groupés par type ; solde prévu fin de mois (EPIC 9) ;
+ * objectifs d'épargne en lecture seule, sous les comptes.
+ */
 export default function Balances() {
   const c = useTheme();
   const trpc = useTRPC();
@@ -20,6 +24,7 @@ export default function Balances() {
   const month = currentMonth();
   // Solde prévisionnel : réel + échéances prévues (non validées) jusqu'à la fin du mois.
   const forecast = useQuery(trpc.account.forecast.queryOptions({ month }));
+  const goals = useQuery(trpc.goal.list.queryOptions());
 
   const sections = useMemo(() => {
     const list = accounts.data ?? [];
@@ -39,6 +44,7 @@ export default function Balances() {
     void accounts.refetch();
     void netWorth.refetch();
     void forecast.refetch();
+    void goals.refetch();
   };
 
   const forecastTotal = forecast.data?.total;
@@ -122,6 +128,10 @@ export default function Balances() {
             {header}
             {body}
           </>
+        }
+        // Sous les comptes ; masqué tant que les comptes chargent ou en erreur (un seul état à l'écran).
+        ListFooterComponent={
+          accounts.isPending || accounts.isError ? undefined : <GoalsSection query={goals} />
         }
         renderSectionHeader={({ section }) => {
           // Un seul compte dans le groupe : son total répèterait simplement son solde.

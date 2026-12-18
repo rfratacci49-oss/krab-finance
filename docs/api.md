@@ -51,6 +51,10 @@ Toutes les procédures ci-dessous exigent une session et filtrent par utilisateu
 | `recurring.create` / `update` / `pause` / `resume`       | mutation         | Gérer une règle récurrente                                                                                             |
 | `recurring.delete`                                       | mutation         | Suppression logique de la règle et de ses échéances non validées                                                       |
 | `recurring.confirm` / `skip` / `confirmAll`              | mutation         | Valider (montant, date ajustables), ignorer, tout valider                                                              |
+| `goal.list` / `get`                                      | query            | Objectifs d'épargne avec progression calculée (part du solde, reste, effort mensuel, statut, mois estimé)              |
+| `goal.create` / `update` / `reorder`                     | mutation         | Gérer un objectif ; ordre de remplissage (priorités)                                                                   |
+| `goal.archive` / `complete` / `delete`                   | mutation         | Archiver, marquer atteint (réversibles), supprimer (logique)                                                           |
+| `goal.suggestRecurring`                                  | query            | Modèle de virement mensuel à passer tel quel à `recurring.create` (ne crée rien)                                       |
 
 ### Détails
 
@@ -100,6 +104,38 @@ Une **règle** (`recurring_rule`) génère des **échéances** : de vraies trans
 
 **Limites** : une échéance retouchée à la main reste attachée à sa règle mais n'est plus mise à jour par `update`. Une référence archivée n'est détectée qu'à la génération ou validation automatique suivante (`recurring.sync`) ; les échéances déjà générées et passées restent proposées. **Purge** : une échéance ignorée dont l'échéance est encore à venir (`occurrence_date` ≥ aujourd'hui à Paris) et dont la règle existe toujours n'est **pas** purgée (c'est elle qui empêche sa régénération par `resume` / `update`, qui repartent d'aujourd'hui) ; elle l'est une fois l'échéance passée (la génération ne remonte jamais avant aujourd'hui) ou la règle supprimée.
 
+### Objectifs d'épargne
+
+Un **objectif** (`savings_goal`) est une **vue** : il ne crée, ne modifie ni ne déplace aucune écriture, et ne change ni les soldes, ni les statistiques, ni les budgets. Sa progression est **calculée à chaque lecture** (`computeGoals`, `packages/domain/src/savings-goal.ts`), jamais stockée. Règles G1 à G8 : `docs/specs/fonctionnelles.md`.
+
+**Source de la progression (une seule)** : soit un **compte lié** (`accountId`), soit un **montant saisi** (`manualAmount`, « déjà mis de côté », sans compte). Les deux ensemble sont refusés (`BAD_REQUEST`, contrainte `savings_goal_manual_check` en base). Avec un compte lié, le **solde réel** du compte (positif, hors échéances `planned`) est réparti entre ses objectifs **actifs** par ordre de `priority` : le premier reçoit jusqu'à sa cible, le reste passe au suivant. Σ des parts ≤ solde : un euro n'est jamais attribué à deux objectifs. Les objectifs terminés ou archivés ne prennent pas part au partage.
+
+**Élément `GoalView`** (`goal.list`, `goal.get`, et réponse des mutations sauf `delete` / `reorder`) : colonnes de la table (`id, name, targetAmount, currency, targetDate, accountId, manualAmount, projectId, priority, color, icon, archivedAt, completedAt, createdAt, updatedAt, deletedAt`) plus :
+
+- `accountName`, `projectName` (ou `null`) ;
+- `state` : `"active" | "completed" | "archived"` (archivé l'emporte sur terminé) ;
+- `source` : `"account" | "manual"` ;
+- `saved` (montant atteint : part du solde ou montant saisi ; terminé = cible, archivé = 0), `remaining` (≥ 0), `progressBp` (points de base, 10 000 = 100 % ; peut dépasser 10 000 pour un montant saisi supérieur à la cible) ;
+- `monthlyEffort` : `ceil((cible − atteint) / mois restants)` au centime supérieur ; mois restants = mois entre le mois courant et celui de la date cible, au moins 1 (le versement du mois courant est supposé dans le solde) ; `null` sans date cible ou si l'objectif n'est pas actif, `0n` s'il est atteint ;
+- `status` : `"reached" | "ahead" | "behind" | "no_deadline" | "archived"` — en avance si atteint × durée ≥ cible × temps écoulé (progression linéaire de la date de création, à Paris, à la date cible ; calcul entier) ; en retard sinon ou si la date cible est passée ;
+- `estimatedMonth` (`"AAAA-MM"` ou `null`) : mois où le solde du compte couvrira la cible de cet objectif **et celles des objectifs prioritaires**, au rythme de l'épargne moyenne des 3 derniers mois complets (transferts nets réels reçus par le compte). `null` : montant saisi, compte indisponible, épargne ≤ 0, déjà atteint, ou plus de 100 ans ;
+- `averageMonthlySavings` : cette épargne moyenne (arrondi bancaire), `null` sans compte ;
+- `forecastSaved` : même répartition appliquée au **solde prévisionnel fin du mois courant** (`account.forecast`, R6) ; `null` sans compte ;
+- `accountUnavailable` : compte lié archivé ou supprimé → `saved = 0`, plus de prévision ni d'estimation ; choisir un autre compte (`update`).
+
+**Procédures** :
+
+- `goal.list(input?: { includeArchived?: boolean = false })` → `{ goals: GoalView[], accounts: [{ accountId, name, balance, allocated, unallocated }] }`. `goals` trié par `priority` puis création ; terminés inclus, archivés seulement avec `includeArchived`. `accounts` : comptes liés utilisables ayant au moins un objectif actif ; `unallocated = max(solde, 0) − allocated` (non affecté).
+- `goal.get({ id })` → `GoalView` (archivé compris) ; 404 si absent, supprimé ou d'un autre utilisateur.
+- `goal.create({ name, targetAmount, targetDate?, accountId?, manualAmount?, projectId?, color?, icon? })` → `GoalView`. Montants en texte (« 4 000 ») ou `bigint` ; `targetAmount > 0`, `manualAmount ≥ 0`. `targetDate` passée refusée (400). Compte (non archivé) et projet vérifiés (404 sinon). Placé en dernière priorité.
+- `goal.update({ id, ...champs de create, tous facultatifs })` → `GoalView`. `accountId` non nul efface `manualAmount` ; `accountId: null` détache le compte. Ajouter un montant saisi à un objectif lié à un compte : 400. Une nouvelle `targetDate` passée est refusée.
+- `goal.reorder({ ids: uuid[] })` → même forme que `goal.list({ includeArchived: true })`. `ids` (du premier servi au dernier, sans doublon) passent en tête ; les autres suivent dans leur ordre actuel ; priorités réécrites de 0 à n − 1 sous verrou. Un identifiant inconnu → 404.
+- `goal.archive({ id, archived? = true })`, `goal.complete({ id, completed? = true })` → `GoalView`. `false` annule.
+- `goal.delete({ id })` → `{ id, deleted: true }` (suppression logique).
+- `goal.suggestRecurring({ id, fromAccountId? })` → `{ rule: { freq: "MONTHLY", interval: 1, byMonthDay: 1 }, startDate: "<1er du mois suivant>", endDate: targetDate, autoPost: false, template: { type: "transfer", fromAccountId, toAccountId: accountId, amount: monthlyEffort (bigint), label: "Épargne : <nom>" } }` : à passer tel quel à `recurring.create` (le client peut l'ajuster). Nombre de versements = mois restants, donc Σ ≥ reste. Compte débité par défaut : compte par défaut, sinon premier compte courant actif (≠ compte de l'objectif). 400 si : objectif non actif, sans compte utilisable, sans date cible, déjà atteint, échéance dans le mois courant (« fais plutôt un virement ponctuel »), comptes identiques ou aucun compte à débiter.
+
+**Limites** : un compte de n'importe quel type peut être lié (en pratique un livret). Un montant saisi est déclaratif : il n'entre ni dans les soldes ni dans le patrimoine ; si l'argent est sur un compte suivi, lier ce compte plutôt. Les efforts mensuels de plusieurs objectifs d'un même compte s'additionnent.
+
 Les schémas d'entrée sont dans `packages/validation`. Les clients Web et Mobile utilisent `@krab/api-client` : les types sont inférés automatiquement, aucune génération de code.
 
 ## Erreurs
@@ -147,9 +183,9 @@ Algorithme : fenêtre glissante approchée (compteur de la fenêtre courante + c
 
 ## Données personnelles (RGPD)
 
-**Export (portabilité, art. 20)** : `account.exportData` (query, connecté) renvoie toutes les données de l'utilisateur, y compris les lignes supprimées logiquement, lues dans un instantané cohérent : `{ format: "krab-finance-export", version: 1, exportedAt, amountUnit: "cents", profile, sessions, credentials, institutions, accounts, paymentMethods, categories, projects, projectCategories, recurringRules, transactions, transactionSplits, budgetGroups, budgetPeriods, budgetLines, auditLog }`. **Montants : chaînes de centimes** (`"-1234"` = -12,34 €), dates en ISO 8601 : le résultat est du JSON pur, prêt à être enregistré tel quel. Exclus (secrets) : jetons de session, empreinte du mot de passe, jetons OAuth.
+**Export (portabilité, art. 20)** : `account.exportData` (query, connecté) renvoie toutes les données de l'utilisateur, y compris les lignes supprimées logiquement, lues dans un instantané cohérent : `{ format: "krab-finance-export", version: 1, exportedAt, amountUnit: "cents", profile, sessions, credentials, institutions, accounts, paymentMethods, categories, projects, projectCategories, recurringRules, savingsGoals, transactions, transactionSplits, budgetGroups, budgetPeriods, budgetLines, auditLog }`. **Montants : chaînes de centimes** (`"-1234"` = -12,34 €), dates en ISO 8601 : le résultat est du JSON pur, prêt à être enregistré tel quel. Exclus (secrets) : jetons de session, empreinte du mot de passe, jetons OAuth.
 
-**Suppression du compte (art. 17)** : `POST /api/auth/delete-user` (Better Auth, `authClient.deleteUser({ password })`), session requise, **mot de passe obligatoire** (400 sinon, 400 `INVALID_PASSWORD` s'il est faux), limité à 5 essais / 60 s. Effacement immédiat et définitif, en une seule requête SQL (`DELETE FROM "user"`) : la cascade `ON DELETE CASCADE` efface sessions, identifiants, banques, comptes, moyens de paiement, catégories, transactions et ventilations, budgets, projets, récurrences et journal d'audit. Les cookies de session sont expirés dans la réponse. Le client doit ensuite vider ses caches locaux (React Query, SecureStore).
+**Suppression du compte (art. 17)** : `POST /api/auth/delete-user` (Better Auth, `authClient.deleteUser({ password })`), session requise, **mot de passe obligatoire** (400 sinon, 400 `INVALID_PASSWORD` s'il est faux), limité à 5 essais / 60 s. Effacement immédiat et définitif, en une seule requête SQL (`DELETE FROM "user"`) : la cascade `ON DELETE CASCADE` efface sessions, identifiants, banques, comptes, moyens de paiement, catégories, transactions et ventilations, budgets, projets, récurrences, objectifs d'épargne et journal d'audit. Les cookies de session sont expirés dans la réponse. Le client doit ensuite vider ses caches locaux (React Query, SecureStore).
 
 **Durées de conservation** :
 

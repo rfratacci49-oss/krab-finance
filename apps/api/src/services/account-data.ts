@@ -18,6 +18,7 @@ const {
   project,
   projectCategory,
   recurringRule,
+  savingsGoal,
   transaction,
   transactionSplit,
   budgetGroup,
@@ -125,6 +126,11 @@ export async function exportUserData(db: Database, userId: string, now = new Dat
         .select()
         .from(recurringRule)
         .where(eq(recurringRule.userId, userId));
+      const savingsGoals = await tx
+        .select()
+        .from(savingsGoal)
+        .where(eq(savingsGoal.userId, userId))
+        .orderBy(savingsGoal.priority, savingsGoal.createdAt);
       const transactions = await tx
         .select()
         .from(transaction)
@@ -167,6 +173,7 @@ export async function exportUserData(db: Database, userId: string, now = new Dat
         projects,
         projectCategories,
         recurringRules,
+        savingsGoals,
         transactions,
         transactionSplits,
         budgetGroups,

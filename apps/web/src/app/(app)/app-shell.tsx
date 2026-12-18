@@ -9,6 +9,7 @@ import {
   ReceiptText,
   Repeat,
   ShieldCheck,
+  Target,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -26,6 +27,7 @@ const nav = [
   { href: "/budgets", label: "Budgets", short: "Budgets", Icon: PiggyBank },
   { href: "/recurrences", label: "Récurrences", short: "Récurr.", Icon: Repeat },
   { href: "/projets", label: "Projets", short: "Projets", Icon: FolderKanban },
+  { href: "/objectifs", label: "Objectifs", short: "Object.", Icon: Target },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -124,11 +126,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              // Abréviation affichée (6 entrées sur un petit écran) : nom complet pour les lecteurs
+              // Abréviation affichée (7 entrées sur un petit écran) : nom complet pour les lecteurs
               // d'écran, qui commence par le texte visible (WCAG 2.5.3).
               aria-label={short.endsWith(".") ? label : undefined}
               className={cn(
-                "flex min-w-11 flex-col items-center gap-0.5 px-1.5 py-1 text-[11px] text-fg-muted",
+                "flex min-w-11 flex-col items-center gap-0.5 px-1 py-1 text-[11px] text-fg-muted",
                 active && "text-primary",
               )}
             >

@@ -141,6 +141,17 @@ Ton loyer, ton salaire, tes abonnements ou ton virement mensuel vers le Livret A
 - Le **solde prévu fin de mois** (tableau de bord, Comptes, mobile) ajoute à ton solde réel les échéances encore à venir.
 - Si le compte ou la catégorie d'une récurrence est archivé, elle se met en pause et te l'indique.
 
+## 6 ter. Les objectifs d'épargne
+
+Menu **Objectifs** (Web) ou bloc **Objectifs** sur l'accueil mobile. Un objectif, c'est une somme à atteindre (« Vacances 2027 : 2 000 € ») avec, si tu veux, une date.
+
+- **Lié à un compte** : la progression suit tout seul le solde de ton livret. Si plusieurs objectifs partagent le même livret, il est réparti dans l'ordre de priorité (flèches haut/bas).
+- **Suivi à la main** : tu indiques toi-même le montant déjà mis de côté.
+
+Pour chaque objectif, Krab Finance affiche ce qu'il te reste à mettre de côté chaque mois pour tenir la date, la date d'atteinte estimée au rythme de tes 3 derniers mois, et un statut : **en avance**, **en retard** ou **atteint**. Le bouton **Programmer un virement mensuel** crée la récurrence mensuelle correspondante (voir 6 bis). Un objectif atteint peut être archivé.
+
+Les objectifs ne changent rien à tes soldes ni à tes budgets : ce sont seulement des repères.
+
 ## 7. Les budgets projets
 
 Pour une dépense ponctuelle : vacances, déménagement, travaux.
