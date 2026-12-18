@@ -50,6 +50,20 @@
       "when": 1797599241819,
       "tag": "0006_savings_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797632560961,
+      "tag": "0007_project_planned_expenses_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797632580734,
+      "tag": "0008_project_drop_target",
+      "breakpoints": true
     }
   ]
 }

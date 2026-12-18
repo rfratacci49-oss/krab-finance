@@ -6,6 +6,12 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Projets — dépenses prévues et suppression :
+  - plus de budget fixe : on liste les dépenses prévues (ex. canapé 80 €, four 250 €), le budget du projet en est la somme ;
+  - chaque dépense prévue montre ce qui a été payé (« À payer », « Payé », « Dépassé ») ; bouton pour enregistrer l'achat pré-rempli ;
+  - ajout, modification et suppression des dépenses prévues depuis le détail du projet ;
+  - bouton « Supprimer » le projet : ses opérations sont conservées, sans projet ;
+  - migrations `0007` (reprise des anciens budgets cibles) et `0008`.
 - Phase 6 — Export Excel et CSV :
   - Transactions → Exporter : période, compte, format Excel (.xlsx) ou CSV ;
   - Excel : onglets Opérations (une ligne par ventilation), Synthèse mensuelle, Comptes ;

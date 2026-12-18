@@ -66,8 +66,8 @@ export interface TransactionFormProps {
   accounts: readonly Account[];
   categories: readonly Category[];
   projects: readonly Project[];
-  /** Valeurs initiales en création (ex. projet pré-sélectionné). */
-  defaults?: { projectId?: string };
+  /** Valeurs initiales en création (ex. projet et dépense prévue pré-sélectionnés). */
+  defaults?: { projectId?: string; projectCategoryId?: string; amount?: string; label?: string };
   onDone: () => void;
 }
 
@@ -125,15 +125,19 @@ function TransactionFormFields({
       ? transaction.type
       : "expense",
   );
-  const [amount, setAmount] = useState(transaction ? moneyInputValue(abs(transaction.amount)) : "");
+  const [amount, setAmount] = useState(
+    transaction ? moneyInputValue(abs(transaction.amount)) : (defaults?.amount ?? ""),
+  );
   const [date, setDate] = useState(transaction?.date ?? todayIso());
-  const [label, setLabel] = useState(transaction?.label ?? "");
+  const [label, setLabel] = useState(transaction?.label ?? defaults?.label ?? "");
   const [accountId, setAccountId] = useState(
     transaction?.accountId ?? accounts.find((a) => a.isDefault)?.id ?? accounts[0]?.id ?? "",
   );
   const [categoryId, setCategoryId] = useState(single?.categoryId ?? "");
   const [projectId, setProjectId] = useState(single?.projectId ?? defaults?.projectId ?? "");
-  const [projectCategoryId, setProjectCategoryId] = useState(single?.projectCategoryId ?? "");
+  const [projectCategoryId, setProjectCategoryId] = useState(
+    single?.projectCategoryId ?? defaults?.projectCategoryId ?? "",
+  );
   const [note, setNote] = useState(transaction?.note ?? "");
   const [splitMode, setSplitMode] = useState(initialSplits.length > 1);
   const [lines, setLines] = useState<Line[]>(() =>
@@ -492,13 +496,13 @@ function TransactionFormFields({
             options={projectOptions}
           />
           <SelectField
-            label="Catégorie de projet"
+            label="Dépense prévue"
             value={projectCategoryId}
-            disabled={!projectId || !projectDetail.data?.categories.length}
+            disabled={!projectId || !projectDetail.data?.expenses.length}
             onChange={(e) => setProjectCategoryId(e.target.value)}
             options={[
               { value: "", label: "Aucune" },
-              ...(projectDetail.data?.categories ?? []).map((c) => ({
+              ...(projectDetail.data?.expenses ?? []).map((c) => ({
                 value: c.id,
                 label: c.name,
               })),

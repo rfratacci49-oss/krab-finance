@@ -26,7 +26,7 @@ export function ProjectsView() {
     <>
       <PageHeader
         title="Projets"
-        description="Budgets ponctuels : vacances, déménagement, travaux…"
+        description="Prévois les dépenses d'un projet ponctuel : déménagement, vacances, travaux…"
         action={
           <Button onClick={() => setCreating(true)}>
             <Plus className="size-4" aria-hidden /> Nouveau projet
@@ -54,7 +54,7 @@ export function ProjectsView() {
       ) : projects.data.length === 0 ? (
         <EmptyState
           title="Aucun projet"
-          description="Crée un projet pour suivre un budget ponctuel : vacances, achat important, travaux…"
+          description="Crée un projet et liste les dépenses que tu prévois (ex. un canapé, un four…) pour suivre ce qui est payé et ce qui reste."
           action={
             <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" aria-hidden /> Nouveau projet
@@ -114,7 +114,7 @@ function ProjectCard({ project: p }: { project: Project }) {
       <div>
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-xl font-semibold tabular-nums">{money(p.spent)}</p>
-          <p className="text-sm text-fg-muted tabular-nums">sur {money(p.target)}</p>
+          <p className="text-sm text-fg-muted tabular-nums">sur {money(p.target)} prévus</p>
         </div>
         <ProjectProgress project={p} />
         <div className="mt-1.5 flex justify-between text-xs text-fg-muted tabular-nums">
