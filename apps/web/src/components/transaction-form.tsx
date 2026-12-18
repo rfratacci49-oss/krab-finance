@@ -12,11 +12,11 @@ import {
   useToast,
 } from "@krab/ui-web";
 import { transactionCreateInput, transactionUpdateInput } from "@krab/validation";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Split, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, RefreshCw, Split, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { categoryOptions } from "@/lib/categories";
-import { errorMessage, fieldErrors } from "@/lib/errors";
+import { errorCode, errorMessage, fieldErrors } from "@/lib/errors";
 import { formatDate, money, moneyInputValue, todayIso } from "@/lib/format";
 import { NO_BANK_DATA_HINT } from "@/lib/hints";
 import type { Account, Category, Project, TransactionItem } from "@/lib/types";
@@ -71,14 +71,48 @@ export interface TransactionFormProps {
   onDone: () => void;
 }
 
-export function TransactionForm({
+/**
+ * Formulaire de transaction. En modification, garde la version chargée (`updatedAt`) : si la
+ * transaction a été modifiée ailleurs entre-temps, l'API refuse (CONFLICT) et l'utilisateur peut
+ * recharger la version à jour, qui remplace alors sa saisie (le formulaire est remonté).
+ */
+export function TransactionForm(props: TransactionFormProps) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const [current, setCurrent] = useState(props.transaction ?? null);
+  const [version, setVersion] = useState(0);
+
+  async function reload() {
+    if (!current) return;
+    await queryClient.invalidateQueries({ queryKey: trpc.transaction.list.pathKey() });
+    const fresh = await queryClient.fetchQuery(
+      trpc.transaction.get.queryOptions({ id: current.id }, { staleTime: 0 }),
+    );
+    setCurrent(fresh);
+    setVersion((v) => v + 1);
+  }
+
+  return (
+    <TransactionFormFields
+      key={version}
+      {...props}
+      transaction={current}
+      reloaded={version > 0}
+      onReload={reload}
+    />
+  );
+}
+
+function TransactionFormFields({
   transaction,
   accounts,
   categories,
   projects,
   defaults,
   onDone,
-}: TransactionFormProps) {
+  reloaded,
+  onReload,
+}: TransactionFormProps & { reloaded: boolean; onReload: () => Promise<void> }) {
   const trpc = useTRPC();
   const toast = useToast();
   const invalidate = useInvalidateFinance();
@@ -118,6 +152,8 @@ export function TransactionForm({
   const [paymentMethodId, setPaymentMethodId] = useState(transaction?.paymentMethodId ?? "");
   const [refundOfId, setRefundOfId] = useState(transaction?.refundOfId ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [reloading, setReloading] = useState(false);
+  const [reloadError, setReloadError] = useState<unknown>(null);
 
   const kind = type === "income" ? "income" : "expense";
   const catOptions = useMemo(
@@ -171,6 +207,18 @@ export function TransactionForm({
     trpc.transaction.update.mutationOptions({ onSuccess: () => done("Transaction modifiée") }),
   );
   const mutation = editing ? update : create;
+  const conflict = editing && errorCode(update.error) === "CONFLICT";
+
+  async function reload() {
+    setReloading(true);
+    setReloadError(null);
+    try {
+      await onReload(); // remonte le formulaire avec la version à jour
+    } catch (e) {
+      setReloadError(e);
+      setReloading(false);
+    }
+  }
 
   function changeType(next: TxType) {
     setType(next);
@@ -215,7 +263,12 @@ export function TransactionForm({
       refundOfId: type === "refund" ? refundOfId || null : null,
     };
     if (editing) {
-      const parsed = transactionUpdateInput.safeParse({ ...base, id: transaction.id });
+      const parsed = transactionUpdateInput.safeParse({
+        ...base,
+        id: transaction.id,
+        // Version lue : refus (CONFLICT) si la transaction a changé ailleurs depuis.
+        expectedUpdatedAt: transaction.updatedAt,
+      });
       if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
       setErrors({});
       update.mutate(parsed.data);
@@ -232,6 +285,11 @@ export function TransactionForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      {reloaded ? (
+        <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm" role="status">
+          Version à jour chargée. Refais tes modifications puis enregistre.
+        </p>
+      ) : null}
       <SegmentedControl label="Type" value={type} onChange={changeType} options={TYPE_OPTIONS} />
       {type === "refund" ? (
         <p className="-mt-2 text-xs text-fg-muted">
@@ -458,7 +516,36 @@ export function TransactionForm({
         hint={NO_BANK_DATA_HINT}
       />
 
-      {mutation.error ? (
+      {conflict ? (
+        <div
+          role="alert"
+          className="flex flex-col items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-4 py-3 text-sm"
+        >
+          <p className="font-medium">Cette transaction a été modifiée ailleurs.</p>
+          <p className="text-fg-muted">
+            Ta saisie n&apos;a pas été enregistrée. Recharge la version à jour pour continuer : tes
+            modifications non enregistrées seront remplacées par celle-ci.
+          </p>
+          {reloadError ? (
+            <p className="text-danger">
+              {errorCode(reloadError) === "NOT_FOUND"
+                ? "Cette transaction a été supprimée entre-temps."
+                : errorMessage(reloadError, "Impossible de recharger la transaction.")}
+            </p>
+          ) : null}
+          {errorCode(reloadError) === "NOT_FOUND" ? null : (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-9"
+              loading={reloading}
+              onClick={reload}
+            >
+              <RefreshCw className="size-4" aria-hidden /> Recharger la transaction
+            </Button>
+          )}
+        </div>
+      ) : mutation.error ? (
         <p className="text-sm text-danger" role="alert">
           {errorMessage(mutation.error, "Impossible d'enregistrer la transaction.")}
         </p>

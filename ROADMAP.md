@@ -13,7 +13,7 @@ gantt
     section Phase 4
     Application mobile              :done, p4, after p3, 1d
     section Phase 5
-    Tests, audit, stabilisation     :p5, after p4, 10d
+    Tests, audit, stabilisation     :done, p5, after p4, 1d
     section Phase 6
     Évolutions                      :p6, after p5, 30d
 ```

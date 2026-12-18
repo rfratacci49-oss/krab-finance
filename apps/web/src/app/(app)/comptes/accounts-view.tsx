@@ -18,6 +18,7 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { AdjustBalanceForm } from "@/components/adjust-balance-form";
 import { QueryError } from "@/components/query-error";
+import { FormReferences } from "@/components/form-references";
 import { TransferForm } from "@/components/transfer-form";
 import { money, todayIso as today } from "@/lib/format";
 import { NO_BANK_DATA_HINT } from "@/lib/hints";
@@ -232,11 +233,13 @@ export function AccountsView() {
         description="Entre deux de tes comptes"
       >
         {transferFrom !== null ? (
-          <TransferForm
-            accounts={accounts.data ?? []}
-            defaultFromId={transferFrom || undefined}
-            onDone={() => setTransferFrom(null)}
-          />
+          <FormReferences queries={[accounts]} what="les comptes">
+            <TransferForm
+              accounts={accounts.data ?? []}
+              defaultFromId={transferFrom || undefined}
+              onDone={() => setTransferFrom(null)}
+            />
+          </FormReferences>
         ) : null}
       </Sheet>
       <ConfirmDialog

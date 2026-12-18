@@ -2,12 +2,12 @@
  * Tests d'intégration API : inscription, session, comptes, isolation entre utilisateurs.
  * Nécessite DATABASE_URL vers une base migrée.
  */
-import { createDb, schema } from "@krab/db";
+import { createDb, eq, schema } from "@krab/db";
 import superjson from "superjson";
 import { afterAll, describe, expect, it } from "vitest";
-import { createApp } from "./app";
+import { MAX_BATCH_SIZE, MAX_BODY_BYTES, createApp } from "./app";
 import { createAuth } from "./auth";
-import { loadEnv } from "./env";
+import { type Env, loadEnv } from "./env";
 import { RATE_LIMIT_MESSAGE, createRateLimiter, rateLimitConfigFor } from "./rate-limit";
 
 const url = process.env.DATABASE_URL;
@@ -143,6 +143,7 @@ suite("API", () => {
           enabled: true,
           query: { windowMs: 60_000, max: 3 },
           mutation: { windowMs: 60_000, max: 1 },
+          login: { windowMs: 60_000, max: 10 },
         }),
       });
     const query = (target: ReturnType<typeof createApp>, cookie: string | null, path: string) =>
@@ -204,6 +205,164 @@ suite("API", () => {
       for (let i = 0; i < 3; i++)
         expect((await query(target, null, "account.list")).status).toBe(401);
       expect((await query(target, null, "health")).status).toBe(429);
+    });
+  });
+
+  describe("C1 : identification du client par Better Auth (production)", () => {
+    const prodEnv: Env = { ...env, NODE_ENV: "production" };
+    const prodApp = (overrides: Partial<Env> = {}) => {
+      const e = { ...prodEnv, ...overrides };
+      return createApp({
+        db,
+        env: e,
+        auth: createAuth(db, e),
+        rateLimiter: createRateLimiter(rateLimitConfigFor("production")),
+      });
+    };
+    /** Bindings @hono/node-server : adresse de la connexion TCP vue par getConnInfo. */
+    const conn = (ip: string) => ({ incoming: { socket: { remoteAddress: ip } } });
+    const signIn = (
+      target: ReturnType<typeof createApp>,
+      ip: string,
+      email: string,
+      extra: Record<string, string> = {},
+    ) =>
+      target.request(
+        "/api/auth/sign-in/email",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "http://localhost:3000",
+            ...extra,
+          },
+          body: JSON.stringify({ email, password: "mauvais-mot-de-passe" }),
+        },
+        conn(ip),
+      );
+    const email = () => `c1-${crypto.randomUUID()}@example.test`;
+
+    it("un X-Forwarded-For (ou en-tête interne) falsifié ne contourne pas la limite par IP", async () => {
+      const target = prodApp();
+      for (let i = 1; i <= 5; i++) {
+        const res = await signIn(target, "198.51.100.7", email(), {
+          "X-Forwarded-For": `203.0.113.${i}`,
+          "X-Krab-Client-Ip": `192.0.2.${i}`,
+        });
+        expect(res.status).toBe(401);
+      }
+      const sixth = await signIn(target, "198.51.100.7", email(), {
+        "X-Forwarded-For": "203.0.113.200",
+      });
+      expect(sixth.status).toBe(429);
+      // Un autre client ne partage pas le compteur.
+      expect((await signIn(target, "198.51.100.8", email())).status).toBe(401);
+    });
+
+    it("derrière un proxy de confiance : client réel à droite de la chaîne, compteurs distincts", async () => {
+      const target = prodApp({ TRUSTED_PROXIES: ["10.0.0.1"] });
+      for (let i = 1; i <= 5; i++) {
+        const res = await signIn(target, "10.0.0.1", email(), {
+          "X-Forwarded-For": `203.0.113.${i}, 198.51.100.20`,
+        });
+        expect(res.status).toBe(401);
+      }
+      const sixth = await signIn(target, "10.0.0.1", email(), {
+        "X-Forwarded-For": "203.0.113.99, 198.51.100.20",
+      });
+      expect(sixth.status).toBe(429);
+      const other = await signIn(target, "10.0.0.1", email(), {
+        "X-Forwarded-For": "198.51.100.21",
+      });
+      expect(other.status).toBe(401);
+    });
+
+    it("limite aussi les tentatives par email, quelle que soit l'adresse", async () => {
+      const target = prodApp();
+      const victim = email();
+      for (let i = 1; i <= 10; i++)
+        expect((await signIn(target, `198.51.100.${100 + i}`, victim.toUpperCase())).status).toBe(
+          401,
+        );
+      const blocked = await signIn(target, "198.51.100.150", ` ${victim} `);
+      expect(blocked.status).toBe(429);
+      expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+      expect((await signIn(target, "198.51.100.151", email())).status).toBe(401);
+    });
+
+    it("la session enregistre l'adresse TCP, pas l'en-tête du client", async () => {
+      const target = prodApp();
+      const address = email();
+      const res = await target.request(
+        "/api/auth/sign-up/email",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "http://localhost:3000",
+            "X-Forwarded-For": "203.0.113.66",
+          },
+          body: JSON.stringify({ email: address, password: "un-mot-de-passe-solide", name: "K" }),
+        },
+        conn("198.51.100.42"),
+      );
+      expect(res.status).toBe(200);
+      const rows = await db
+        .select({ ip: schema.session.ipAddress })
+        .from(schema.session)
+        .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
+        .where(eq(schema.user.email, address));
+      expect(rows).toEqual([{ ip: "198.51.100.42" }]);
+    });
+  });
+
+  describe("E1 : tailles maximales", () => {
+    const big = "x".repeat(MAX_BODY_BYTES + 1);
+
+    it("refuse un corps trop volumineux sur /trpc et /api/auth (413)", async () => {
+      const { cookie } = await signUp();
+      const trpc = await app.request("/trpc/account.create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ json: { name: big } }),
+      });
+      expect(trpc.status).toBe(413);
+      const authRes = await app.request("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "a@example.test", password: "x", name: big }),
+      });
+      expect(authRes.status).toBe(413);
+    });
+
+    it("refuse un lot tRPC trop long", async () => {
+      const { cookie } = await signUp();
+      const batch = (n: number) =>
+        app.request(
+          `/trpc/${Array(n).fill("me").join(",")}?batch=1&input=${encodeURIComponent("{}")}`,
+          { headers: { Cookie: cookie } },
+        );
+      expect((await batch(MAX_BATCH_SIZE)).status).toBe(200);
+      expect((await batch(MAX_BATCH_SIZE + 1)).status).toBe(400);
+    });
+
+    it("refuse un nom trop long à l'inscription et un montant hors bornes", async () => {
+      const res = await app.request("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          email: `krab-${crypto.randomUUID()}@example.test`,
+          password: "un-mot-de-passe-solide",
+          name: "n".repeat(81),
+        }),
+      });
+      expect(res.status).toBe(400);
+      const { cookie } = await signUp();
+      const account = { name: "C", type: "checking", openingDate: "2026-01-01" };
+      for (const initialBalance of ["1".repeat(33), "1 000 000 000"])
+        expect(
+          (await call(cookie, "account.create", { ...account, initialBalance }, true)).status,
+        ).toBe(400);
     });
   });
 });

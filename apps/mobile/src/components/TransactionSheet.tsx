@@ -1,14 +1,14 @@
 import { useTRPC } from "@krab/api-client";
 import { abs, formatMoney } from "@krab/domain";
 import { transactionUpdateInput } from "@krab/validation";
-import { useMutation } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { centsToInput, checkAmount } from "@/amount";
 import { categoryPath, categoryTree } from "@/categories";
 import { addDays, formatDate, isValidIsoDate, todayIso } from "@/dates";
-import { errorMessage } from "@/errors";
+import { errorMessage, isConflict } from "@/errors";
 import { useInvalidateFinance } from "@/invalidate";
 import { fontSize, minTouchTarget, radius, spacing, useTheme } from "@/theme";
 import type { Account, Category, TransactionItem } from "@/types";
@@ -47,7 +47,7 @@ interface Props {
 
 /** Fiche d'une transaction (US-8.5) : modification simple ou lecture seule, suppression confirmée. */
 export function TransactionSheet({
-  tx,
+  tx: initialTx,
   accounts,
   categories,
   deleting,
@@ -56,10 +56,26 @@ export function TransactionSheet({
   onDelete,
 }: Props) {
   const c = useTheme();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateFinance();
+  // Version affichée : remplacée par la version du serveur après « Recharger » (conflit).
+  const [tx, setTx] = useState(initialTx);
   const [confirming, setConfirming] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const editable = isSimplyEditable(tx);
+
+  /** Relit la transaction sur le serveur et remplace le formulaire (modifications locales perdues). */
+  const reload = useCallback(async () => {
+    const fresh = await queryClient.fetchQuery({
+      ...trpc.transaction.get.queryOptions({ id: tx.id }),
+      staleTime: 0,
+    });
+    setTx(fresh);
+    setDirty(false);
+    void invalidate();
+  }, [queryClient, trpc, tx.id, invalidate]);
 
   // « Annuler » : confirmation seulement s'il y a des modifications non enregistrées.
   function requestClose() {
@@ -163,9 +179,12 @@ export function TransactionSheet({
         ) : null}
         {editable ? (
           <EditForm
+            // Nouvelle version du serveur : formulaire réinitialisé avec ses valeurs.
+            key={`${tx.id}-${tx.updatedAt.getTime()}`}
             tx={tx}
             categories={categories}
             onSaved={onSaved}
+            onReload={reload}
             onDirtyChange={setDirty}
             footer={deleteSection}
           />
@@ -212,8 +231,8 @@ function ReadOnly({
       <Field label="Compte" value={accountName(tx.accountId)} />
       {tx.type === "transfer" ? (
         <Field
-          label={tx.amount < 0n ? "Vers" : "Depuis"}
-          value={accountName(tx.counterpartAccountId)}
+          label={tx.transferDirection === "in" ? "Depuis" : "Vers"}
+          value={tx.counterpartAccountName ?? accountName(tx.counterpartAccountId)}
         />
       ) : null}
       {tx.splits.length > 1 ? (
@@ -247,12 +266,15 @@ function EditForm({
   tx,
   categories,
   onSaved,
+  onReload,
   onDirtyChange,
   footer,
 }: {
   tx: TransactionItem & { type: EditableType };
   categories: readonly Category[];
   onSaved: () => void;
+  /** Relit la transaction sur le serveur (après un conflit de modification). */
+  onReload: () => Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
   /** Contenu affiché en fin de défilement (suppression). */
   footer: ReactNode;
@@ -268,6 +290,8 @@ function EditForm({
   const [date, setDate] = useState(tx.date);
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
 
   const kind = tx.type === "income" ? "income" : "expense";
   const tree = useMemo(() => categoryTree(categories, kind), [categories, kind]);
@@ -288,8 +312,20 @@ function EditForm({
   ];
   const dateValid = isValidIsoDate(date);
 
+  async function reload() {
+    setReloading(true);
+    try {
+      await onReload();
+    } catch (e) {
+      setError(errorMessage(e, "Impossible de recharger la transaction. Réessaie."));
+    } finally {
+      setReloading(false);
+    }
+  }
+
   function save() {
     setError(null);
+    setConflict(false);
     const checked = checkAmount(amount);
     if (!checked.ok) return setError(checked.message);
     if (!dateValid) return setError("Date invalide (AAAA-MM-JJ).");
@@ -310,6 +346,8 @@ function EditForm({
       status: tx.status,
       isExceptional: tx.isExceptional,
       note: tx.note,
+      // Version lue : l'API refuse (CONFLICT) si la transaction a changé ailleurs entre-temps.
+      expectedUpdatedAt: tx.updatedAt,
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Saisie invalide.");
     // Données validées (et normalisées) par le schéma partagé : c'est elles qu'on envoie.
@@ -318,7 +356,10 @@ function EditForm({
         await invalidate();
         onSaved();
       },
-      onError: (e) => setError(errorMessage(e)),
+      onError: (e) => {
+        if (isConflict(e)) setConflict(true);
+        else setError(errorMessage(e));
+      },
     });
   }
 
@@ -408,6 +449,29 @@ function EditForm({
         {footer}
       </ScrollView>
       <View style={[styles.bottom, { borderColor: c.border, backgroundColor: c.background }]}>
+        {conflict ? (
+          <View
+            style={[styles.conflict, { borderColor: c.warning, backgroundColor: c.surface }]}
+            accessibilityRole="alert"
+            testID="conflit-modification"
+          >
+            <Text style={[styles.confirmTitle, { color: c.text }]}>
+              Transaction modifiée ailleurs
+            </Text>
+            <Text style={{ color: c.textMuted }}>
+              Elle a changé depuis son ouverture (sur le Web ou un autre appareil). Recharge-la pour
+              voir la dernière version : tes modifications ici seront perdues.
+            </Text>
+            <Button
+              label="Recharger"
+              variant="secondary"
+              loading={reloading}
+              onPress={() => void reload()}
+              accessibilityHint="Remplace le formulaire par la dernière version"
+              testID="recharger-transaction"
+            />
+          </View>
+        ) : null}
         {error ? (
           <Text style={[styles.error, { color: c.danger }]} accessibilityRole="alert">
             {error}
@@ -486,6 +550,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   error: { fontSize: fontSize.sm, fontWeight: "600" },
+  conflict: { borderWidth: 1, borderRadius: radius.md, padding: spacing[3], gap: spacing[2] },
   confirm: { borderWidth: 1, borderRadius: radius.md, padding: spacing[4], gap: spacing[3] },
   confirmTitle: { fontSize: fontSize.base, fontWeight: "700" },
   confirmButtons: { flexDirection: "row", gap: spacing[2] },

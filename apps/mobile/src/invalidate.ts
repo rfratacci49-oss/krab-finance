@@ -18,6 +18,8 @@ export function useInvalidateFinance() {
           trpc.budget.pathKey(),
           trpc.stats.pathKey(),
           trpc.project.pathKey(),
+          // Catégories récentes de l'ajout rapide : dérivées des dernières transactions.
+          trpc.category.recent.pathKey(),
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),
     [trpc, queryClient],

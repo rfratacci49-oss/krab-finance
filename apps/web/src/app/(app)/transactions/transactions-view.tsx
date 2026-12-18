@@ -6,6 +6,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { FormReferences } from "@/components/form-references";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { QueryError } from "@/components/query-error";
 import { TransactionForm } from "@/components/transaction-form";
@@ -93,10 +94,8 @@ export function TransactionsView() {
   const { requestDelete, duplicate, dialog } = useTransactionActions();
 
   const first = results[0]!;
-  // Sans filtre de compte, un transfert n'est affiché qu'une fois (jambe de sortie) : « A → B ».
-  const items = results
-    .flatMap((r) => r.data?.items ?? [])
-    .filter((t) => accountId || t.type !== "transfer" || t.amount < 0n || !t.counterpartAccountId);
+  // Sans filtre de compte, l'API ne renvoie qu'une entrée par transfert (jambe sortante).
+  const items = results.flatMap((r) => r.data?.items ?? []);
   const hasMore = results[results.length - 1]?.data?.hasMore ?? false;
   const loadingMore = results.some((r, i) => i > 0 && r.isPending);
   const failedPage = results.find((r, i) => i > 0 && r.error);
@@ -305,15 +304,20 @@ export function TransactionsView() {
         title={panel?.kind === "edit" ? "Modifier la transaction" : "Nouvelle transaction"}
       >
         {panel?.kind === "create" || panel?.kind === "edit" ? (
-          <TransactionForm
-            key={panel.kind === "edit" ? panel.tx.id : "new"}
-            transaction={panel.kind === "edit" ? panel.tx : null}
-            accounts={lookups.accounts}
-            categories={lookups.categories}
-            projects={lookups.projects}
-            defaults={{ projectId: projectId || undefined }}
-            onDone={() => setPanel(null)}
-          />
+          <FormReferences
+            queries={[accounts, categories, projects]}
+            what="les comptes, catégories et projets"
+          >
+            <TransactionForm
+              key={panel.kind === "edit" ? panel.tx.id : "new"}
+              transaction={panel.kind === "edit" ? panel.tx : null}
+              accounts={lookups.accounts}
+              categories={lookups.categories}
+              projects={lookups.projects}
+              defaults={{ projectId: projectId || undefined }}
+              onDone={() => setPanel(null)}
+            />
+          </FormReferences>
         ) : null}
       </Sheet>
       <Sheet
@@ -323,7 +327,9 @@ export function TransactionsView() {
         description="Entre deux de tes comptes"
       >
         {panel?.kind === "transfer" ? (
-          <TransferForm accounts={lookups.accounts} onDone={() => setPanel(null)} />
+          <FormReferences queries={[accounts]} what="les comptes">
+            <TransferForm accounts={lookups.accounts} onDone={() => setPanel(null)} />
+          </FormReferences>
         ) : null}
       </Sheet>
       {dialog}

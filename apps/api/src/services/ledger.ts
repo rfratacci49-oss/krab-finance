@@ -266,6 +266,9 @@ export async function updateTransaction(
         code: "BAD_REQUEST",
         message: "Une transaction ne peut pas se rembourser elle-même",
       });
+    // Appartenance du compte cible vérifiée AVANT le verrou : on ne verrouille jamais le compte
+    // d'un autre utilisateur (validateRefs refait le contrôle complet plus bas).
+    await assertOwned(tx, userId, "account", [input.accountId], { allowArchived: true });
     await lockAccounts(tx, [first.accountId, input.accountId]);
     // Relue sous verrou : toute écriture sur une transaction verrouille d'abord son compte,
     // la version lue ici ne peut donc plus changer avant la fin de cette transaction SQL.

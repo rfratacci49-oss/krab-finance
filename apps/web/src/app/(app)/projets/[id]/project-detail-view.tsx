@@ -22,6 +22,7 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { ProjectProgress, ProjectStatusBadge } from "@/components/project-progress";
 import { QueryError } from "@/components/query-error";
+import { FormReferences } from "@/components/form-references";
 import { TransactionForm } from "@/components/transaction-form";
 import { TransactionRow } from "@/components/transaction-row";
 import { useTransactionActions } from "@/components/use-transaction-actions";
@@ -268,15 +269,20 @@ export function ProjectDetailView({ id }: { id: string }) {
         title={panel === "new" ? "Nouvelle dépense du projet" : "Modifier la transaction"}
       >
         {panel ? (
-          <TransactionForm
-            key={panel === "new" ? "new" : panel.id}
-            transaction={panel === "new" ? null : panel}
-            accounts={lookups.accounts}
-            categories={lookups.categories}
-            projects={lookups.projects}
-            defaults={{ projectId: id }}
-            onDone={() => setPanel(null)}
-          />
+          <FormReferences
+            queries={[accounts, categories, projects]}
+            what="les comptes, catégories et projets"
+          >
+            <TransactionForm
+              key={panel === "new" ? "new" : panel.id}
+              transaction={panel === "new" ? null : panel}
+              accounts={lookups.accounts}
+              categories={lookups.categories}
+              projects={lookups.projects}
+              defaults={{ projectId: id }}
+              onDone={() => setPanel(null)}
+            />
+          </FormReferences>
         ) : null}
       </Sheet>
       <ConfirmDialog

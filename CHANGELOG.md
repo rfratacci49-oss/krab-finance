@@ -6,6 +6,26 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Phase 5 — Stabilisation :
+  - export de toutes ses données (JSON) et suppression définitive du compte, purge des données expirées ;
+  - écran Sécurité : sessions actives, déconnexion des autres appareils ;
+  - détection des modifications concurrentes (Web et mobile) ;
+  - rééquilibrage proportionnel des ventilations quand le montant change (R3) ;
+  - une seule ligne par transfert dans la liste, « source → destination » ;
+  - `transaction.get` et `category.recent` (catégories récentes calculées par l'API) ;
+  - messages d'erreur avec « Réessayer » partout sur le Web ;
+  - 96 tests unitaires mobiles, guide utilisateur, rapport de tests, rapport d'audit.
+
+### Sécurité
+
+- Correction critique : la limite d'essais de mots de passe ne pouvait plus être contournée par un en-tête falsifié ; limite par email ajoutée.
+- Taille des requêtes bornée, limitation de débit sur l'API, CSP stricte avec nonce, proxy de redirection, avertissement « pas d'IBAN » dans les notes.
+- Migration `0003` : la suppression isolée d'un compte ou d'une catégorie utilisés reste refusée, la suppression d'un utilisateur efface tout.
+
+### Modifié
+
+- Les montants négatifs s'affichent avec le vrai signe moins « − ».
+
 - Phase 4 — Application mobile (Expo) :
   - ajout rapide d'une dépense en 3 gestes (montant au pavé, catégorie récente, enregistré), avec annulation ;
   - soldes et patrimoine, budgets du mois avec reste à dépenser, dernières transactions avec modification simple et suppression annulable ;

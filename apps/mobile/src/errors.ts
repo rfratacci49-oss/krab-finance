@@ -31,3 +31,11 @@ export function isUnauthorized(error: unknown): boolean {
     (error as Error & { data?: { code?: string } | null }).data?.code === "UNAUTHORIZED"
   );
 }
+
+/** Modification refusée car la ressource a changé depuis sa lecture (code tRPC « CONFLICT »). */
+export function isConflict(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error as Error & { data?: { code?: string } | null }).data?.code === "CONFLICT"
+  );
+}

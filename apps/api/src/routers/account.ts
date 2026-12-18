@@ -3,6 +3,7 @@ import { sum } from "@krab/domain";
 import { accountCreateInput, accountUpdateInput, idInput } from "@krab/validation";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { exportUserData } from "../services/account-data";
 import { protectedProcedure, router } from "../trpc";
 
 const { account, institution } = schema;
@@ -103,6 +104,12 @@ export const accountRouter = router({
       return updated;
     });
   }),
+
+  /**
+   * RGPD (portabilité) : toutes les données de l'utilisateur connecté en JSON, montants en chaînes
+   * de centimes. La suppression du compte passe par Better Auth (POST /api/auth/delete-user).
+   */
+  exportData: protectedProcedure.query(({ ctx }) => exportUserData(ctx.db, ctx.userId)),
 
   archive: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
     const [archived] = await ctx.db

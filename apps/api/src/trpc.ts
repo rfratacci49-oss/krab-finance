@@ -10,7 +10,7 @@ export interface Context {
   session: Awaited<ReturnType<Auth["api"]["getSession"]>>;
   /** Limitation de débit appliquée à chaque procédure (voir rate-limit.ts). */
   rateLimiter: RateLimiter;
-  /** Adresse du client, utilisée comme clé de limitation sans session. */
+  /** Adresse du client (IPv6 regroupée par /64), clé de limitation sans session. */
   clientIp: string | null;
 }
 

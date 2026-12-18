@@ -5,8 +5,14 @@
  * fenêtre fixe courante et celui de la précédente, pondéré par la part de la fenêtre précédente encore
  * couverte. Mémoire O(1) par clé, pas de rafale permise à la frontière de deux fenêtres.
  *
- * Clé : `user:<id>` si la requête est authentifiée, sinon `ip:<adresse>`. Les mutations et les lectures
- * ont des compteurs séparés, les mutations étant plus strictes. Chaque appel d'un lot tRPC compte.
+ * Clé : `user:<id>` si la requête est authentifiée, sinon `ip:<adresse>` (IPv6 regroupée par /64).
+ * Les mutations et les lectures ont des compteurs séparés, les mutations étant plus strictes. Chaque
+ * appel d'un lot tRPC compte. Le type `login` limite les tentatives de connexion par email (clé
+ * `email:<empreinte>`), en plus de la limite par adresse IP de Better Auth.
+ *
+ * Mémoire bornée : au plus `maxKeys` clés. Les clés échues (deux fenêtres sans appel) sont balayées
+ * au plus une fois par fenêtre ; si la table est pleine malgré tout, la clé la moins récemment utilisée est évincée (une clé évincée
+ * repart de zéro : c'est le prix d'une mémoire bornée face à un afflux d'adresses).
  *
  * Stockage en mémoire du processus : valable pour UNE instance de l'API. Avec plusieurs instances,
  * chaque instance applique sa propre limite (la limite effective est multipliée par le nombre
@@ -14,7 +20,7 @@
  * implémenter `RateLimiter` sur un stockage partagé (Redis ou table PostgreSQL).
  */
 
-export type RateLimitKind = "query" | "mutation";
+export type RateLimitKind = "query" | "mutation" | "login";
 
 export interface RateLimitRule {
   /** Durée de la fenêtre, en millisecondes. */
@@ -23,60 +29,90 @@ export interface RateLimitRule {
   max: number;
 }
 
-export interface RateLimitConfig {
+export interface RateLimitConfig extends Record<RateLimitKind, RateLimitRule> {
   enabled: boolean;
-  query: RateLimitRule;
-  mutation: RateLimitRule;
+  /** Nombre maximal de clés en mémoire (défaut : DEFAULT_MAX_KEYS). */
+  maxKeys?: number;
 }
 
-export const DEFAULT_RATE_LIMITS: Omit<RateLimitConfig, "enabled"> = {
+export const DEFAULT_RATE_LIMITS: Record<RateLimitKind, RateLimitRule> = {
   query: { windowMs: 60_000, max: 300 },
   mutation: { windowMs: 60_000, max: 60 },
+  /** Par email : 10 tentatives de connexion par quart d'heure glissant. */
+  login: { windowMs: 15 * 60_000, max: 10 },
 };
+
+export const DEFAULT_MAX_KEYS = 50_000;
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterMs: number };
 
 export interface RateLimiter {
   readonly enabled: boolean;
+  /** Nombre de clés en mémoire (supervision, tests). */
+  size(): number;
   hit(key: string, kind: RateLimitKind): RateLimitResult;
 }
 
 interface Bucket {
+  kind: RateLimitKind;
   windowStart: number;
   current: number;
   previous: number;
 }
 
-/** Au-delà de ce nombre de clés, on purge celles dont la dernière fenêtre est échue. */
-const SWEEP_THRESHOLD = 10_000;
-
 export function createRateLimiter(
   config: RateLimitConfig,
   now: () => number = Date.now,
 ): RateLimiter {
+  const maxKeys = Math.max(1, config.maxKeys ?? DEFAULT_MAX_KEYS);
+  const minWindowMs = Math.min(
+    config.query.windowMs,
+    config.mutation.windowMs,
+    config.login.windowMs,
+  );
+  // Map : ordre d'insertion = ordre d'utilisation (chaque accès réinsère la clé en fin de table).
   const buckets = new Map<string, Bucket>();
+  let lastSweep = Number.NEGATIVE_INFINITY;
 
+  /** Supprime les clés dont les deux dernières fenêtres sont échues ; au plus une fois par fenêtre. */
   function sweep(t: number) {
+    if (t - lastSweep < minWindowMs) return;
+    lastSweep = t;
     for (const [key, b] of buckets) {
-      const windowMs = config[key.startsWith("mutation|") ? "mutation" : "query"].windowMs;
-      if (t - b.windowStart >= 2 * windowMs) buckets.delete(key);
+      if (t - b.windowStart >= 2 * config[b.kind].windowMs) buckets.delete(key);
+    }
+  }
+
+  function makeRoom(t: number) {
+    if (buckets.size < maxKeys) return;
+    sweep(t);
+    // Toujours plein : éviction LRU (première clé de la Map).
+    while (buckets.size >= maxKeys) {
+      const oldest = buckets.keys().next();
+      if (oldest.done) break;
+      buckets.delete(oldest.value);
     }
   }
 
   return {
     enabled: config.enabled,
+    size: () => buckets.size,
     hit(key, kind) {
       if (!config.enabled) return { allowed: true };
       const { windowMs, max } = config[kind];
       const t = now();
+      sweep(t); // au plus une fois par fenêtre : une clé échue ne reste pas indéfiniment en mémoire
       const id = `${kind}|${key}`;
       const windowStart = t - (t % windowMs);
       let b = buckets.get(id);
-      if (!b) {
-        if (buckets.size >= SWEEP_THRESHOLD) sweep(t);
-        b = { windowStart, current: 0, previous: 0 };
-        buckets.set(id, b);
-      } else if (b.windowStart !== windowStart) {
+      if (b) {
+        buckets.delete(id); // réinsertion en fin de table (LRU)
+      } else {
+        makeRoom(t);
+        b = { kind, windowStart, current: 0, previous: 0 };
+      }
+      buckets.set(id, b);
+      if (b.windowStart !== windowStart) {
         // Fenêtre suivante : l'ancienne courante devient la précédente (ou zéro si plus ancienne).
         b.previous = windowStart - b.windowStart === windowMs ? b.current : 0;
         b.current = 0;

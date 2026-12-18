@@ -2,7 +2,7 @@
 
 Application de gestion de budget personnel — **Web & Mobile** — pour centraliser comptes, livrets, cartes, budgets mensuels et budgets projets.
 
-> **Statut : phase 4 (application mobile) terminée.** Le Web gère comptes, transactions ventilées, transferts, budgets et projets ; l'app mobile permet l'ajout rapide d'une dépense, la consultation des soldes et budgets et la modification simple des transactions. Prochaine étape : stabilisation (tests complets, audit, docs).
+> **Statut : phase 5 (stabilisation) terminée.** Tests complets, audit de sécurité traité, guide utilisateur ([docs/guide-utilisateur.md](docs/guide-utilisateur.md)). Avant : **phase 4 (application mobile) terminée.** Le Web gère comptes, transactions ventilées, transferts, budgets et projets ; l'app mobile permet l'ajout rapide d'une dépense, la consultation des soldes et budgets et la modification simple des transactions. Prochaine étape : stabilisation (tests complets, audit, docs).
 
 ## Documentation
 

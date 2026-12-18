@@ -9,6 +9,7 @@ import { authClient, signOut, useSession } from "@/lib/auth-client";
 import { EXPIRED_LOGIN_URL } from "@/lib/session";
 import { describeUserAgent } from "@/lib/user-agent";
 import { PageHeader } from "../page-header";
+import { DataSection } from "./data-section";
 
 const SESSIONS_KEY = ["auth", "sessions"] as const;
 
@@ -104,7 +105,7 @@ export function SecurityView() {
     <>
       <PageHeader
         title="Sécurité"
-        description="Réglages du compte : appareils connectés et sessions actives."
+        description="Réglages du compte : appareils connectés, sessions actives et données personnelles."
       />
 
       <section aria-labelledby="sessions-title">
@@ -181,6 +182,8 @@ export function SecurityView() {
           Un appareil que tu ne reconnais pas ? Déconnecte-le sans attendre.
         </p>
       </section>
+
+      <DataSection />
 
       <ConfirmDialog
         open={revoking !== null}

@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { categoryPath, categoryTree, rankRecentCategories } from "./categories";
-import type { Category, TransactionItem } from "./types";
+import { categoryPath, categoryTree } from "./categories";
+import type { Category } from "./types";
 
 type CategoryFixture = Pick<Category, "id" | "name" | "kind" | "parentId">;
 const cat = (id: string, kind: "expense" | "income", parentId: string | null = null): Category =>
   ({ id, name: id, kind, parentId }) satisfies CategoryFixture as unknown as Category;
-
-/** Transaction réduite à ses ventilations (seules utilisées par le classement). */
-const tx = (...categoryIds: (string | null)[]): TransactionItem =>
-  ({ splits: categoryIds.map((categoryId) => ({ categoryId })) }) as unknown as TransactionItem;
 
 const courses = cat("Courses", "expense");
 const restaurant = cat("Restaurant", "expense");
@@ -20,56 +16,6 @@ const primes = cat("Primes", "income", "Salaire");
 const categories = [courses, restaurant, essence, loisirs, cinema, salaire, primes];
 
 const ids = (list: readonly Category[]) => list.map((c) => c.id);
-
-describe("rankRecentCategories", () => {
-  it("classe par fréquence d'utilisation", () => {
-    const recent = [tx("Essence"), tx("Courses"), tx("Courses"), tx("Restaurant"), tx("Courses")];
-    expect(ids(rankRecentCategories(categories, recent, "expense"))).toEqual([
-      "Courses",
-      "Essence",
-      "Restaurant",
-    ]);
-  });
-
-  it("à égalité, la plus récemment utilisée d'abord (liste la plus récente en tête)", () => {
-    const recent = [tx("Restaurant"), tx("Essence"), tx("Essence"), tx("Restaurant")];
-    expect(ids(rankRecentCategories(categories, recent, "expense"))).toEqual([
-      "Restaurant",
-      "Essence",
-    ]);
-  });
-
-  it("ne garde que la nature demandée", () => {
-    const recent = [tx("Salaire"), tx("Courses"), tx("Primes"), tx("Salaire")];
-    expect(ids(rankRecentCategories(categories, recent, "income"))).toEqual(["Salaire", "Primes"]);
-    expect(ids(rankRecentCategories(categories, recent, "expense"))).toEqual(["Courses"]);
-  });
-
-  it("ignore les ventilations sans catégorie et les catégories inconnues (supprimées)", () => {
-    const recent = [tx(null), tx("Supprimée"), tx("Essence", null)];
-    expect(ids(rankRecentCategories(categories, recent, "expense"))).toEqual(["Essence"]);
-  });
-
-  it("compte chaque ventilation d'une transaction ventilée", () => {
-    const recent = [tx("Restaurant"), tx("Courses", "Cinéma"), tx("Cinéma")];
-    expect(ids(rankRecentCategories(categories, recent, "expense"))).toEqual([
-      "Cinéma",
-      "Restaurant",
-      "Courses",
-    ]);
-  });
-
-  it("respecte la limite (6 par défaut)", () => {
-    const many = Array.from({ length: 10 }, (_, i) => cat(`C${i}`, "expense"));
-    const recent = many.map((c) => tx(c.id));
-    expect(rankRecentCategories(many, recent, "expense")).toHaveLength(6);
-    expect(ids(rankRecentCategories(many, recent, "expense", 2))).toEqual(["C0", "C1"]);
-  });
-
-  it("liste vide sans historique", () => {
-    expect(rankRecentCategories(categories, [], "expense")).toEqual([]);
-  });
-});
 
 describe("categoryTree", () => {
   it("regroupe les sous-catégories sous leur parent, dans l'ordre fourni", () => {
