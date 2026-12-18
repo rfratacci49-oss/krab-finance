@@ -25,6 +25,8 @@ import { TRPCError } from "@trpc/server";
 export const MAX_BODY_BYTES = 100 * 1024;
 /** Nombre maximal d'appels dans un lot tRPC (audit E1). */
 export const MAX_BATCH_SIZE = 20;
+/** Corps maximal de l'aperçu d'import (2 000 lignes de relevé). */
+export const MAX_IMPORT_PREVIEW_BYTES = 1024 * 1024;
 export const MAX_CONCURRENT_EXPORTS = 2;
 
 function createSemaphore(max: number) {
@@ -99,6 +101,7 @@ export function createApp({
       credentials: true,
       allowHeaders: ["Content-Type", "Authorization"],
       allowMethods: ["GET", "POST", "OPTIONS"],
+      exposeHeaders: ["Retry-After"],
     }),
   );
 
@@ -127,7 +130,24 @@ export function createApp({
         413,
       ),
   });
-  app.use("/trpc/*", limitBody);
+  // Aperçu d'import : tout un relevé (2 000 lignes au plus) en un appel, pour un rapprochement un
+  // pour un sur l'ensemble ; borne plus large réservée à cette procédure.
+  const limitImportPreview = bodyLimit({
+    maxSize: MAX_IMPORT_PREVIEW_BYTES,
+    onError: (c) =>
+      c.json(
+        {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "Relevé trop volumineux : importe-le en plusieurs fois.",
+        },
+        413,
+      ),
+  });
+  app.use("/trpc/*", (c, next) =>
+    c.req.path.slice("/trpc/".length).split(",").includes("bankImport.preview")
+      ? limitImportPreview(c, next)
+      : limitBody(c, next),
+  );
   app.use("/api/auth/*", limitBody);
 
   app.get("/health", (c) => c.json({ status: "ok" }));

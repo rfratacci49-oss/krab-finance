@@ -90,7 +90,7 @@ Estimation indicative en points (1 = quelques heures, 3 = ~1 jour, 5 = 2-3 jours
 
 ## EPIC 10 — Évolutions (phase 6)
 
-Livré : transactions récurrentes, objectifs d'épargne, export Excel/CSV.
+Livré : transactions récurrentes, objectifs d'épargne, export Excel/CSV, import de relevés CSV.
 
 À venir :
 Import CSV/OFX, synchronisation bancaire (agrégateur DSP2), notifications, prévisions de solde, sauvegarde/restauration, hors ligne mobile, multi-utilisateurs / foyer.

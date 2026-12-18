@@ -74,24 +74,24 @@ Tables Better Auth associées : `session`, `account_auth` (renommée pour évite
 
 ### `transaction`
 
-| Colonne                                | Type   | Notes                                                    |
-| -------------------------------------- | ------ | -------------------------------------------------------- |
-| `account_id`                           | uuid   | compte utilisé                                           |
-| `type`                                 | enum   | `expense`, `income`, `transfer`, `refund`, `adjustment`  |
-| `amount_minor`                         | bigint | **signé** : négatif = sortie du compte, positif = entrée |
-| `date`                                 | date   | date d'opération                                         |
-| `value_date`                           | date?  | date de valeur (débit différé, import)                   |
-| `label`                                | text   | libellé                                                  |
-| `payee`                                | text?  | tiers (« Carrefour »)                                    |
-| `payment_method_id`                    | uuid?  |                                                          |
-| `transfer_id`                          | uuid?  | identifiant commun des deux jambes d'un transfert        |
-| `refund_of_id`                         | uuid?  | transaction d'origine d'un remboursement                 |
-| `recurring_rule_id`                    | uuid?  | transaction générée par une récurrence                   |
-| `occurrence_date`                      | date?  | échéance prévue par la récurrence (clé d'idempotence)    |
-| `status`                               | enum   | `planned` (à venir), `pending`, `cleared` (pointée)      |
-| `is_exceptional`                       | bool   | exclue des moyennes / prévisions                         |
-| `note`                                 | text?  | commentaire                                              |
-| `external_id`, `source`, `import_hash` | text?  | dédoublonnage import / synchro                           |
+| Colonne                                | Type   | Notes                                                                                                                                                                                                            |
+| -------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account_id`                           | uuid   | compte utilisé                                                                                                                                                                                                   |
+| `type`                                 | enum   | `expense`, `income`, `transfer`, `refund`, `adjustment`                                                                                                                                                          |
+| `amount_minor`                         | bigint | **signé** : négatif = sortie du compte, positif = entrée                                                                                                                                                         |
+| `date`                                 | date   | date d'opération                                                                                                                                                                                                 |
+| `value_date`                           | date?  | date de valeur (débit différé, import)                                                                                                                                                                           |
+| `label`                                | text   | libellé                                                                                                                                                                                                          |
+| `payee`                                | text?  | tiers (« Carrefour »)                                                                                                                                                                                            |
+| `payment_method_id`                    | uuid?  |                                                                                                                                                                                                                  |
+| `transfer_id`                          | uuid?  | identifiant commun des deux jambes d'un transfert                                                                                                                                                                |
+| `refund_of_id`                         | uuid?  | transaction d'origine d'un remboursement                                                                                                                                                                         |
+| `recurring_rule_id`                    | uuid?  | transaction générée par une récurrence                                                                                                                                                                           |
+| `occurrence_date`                      | date?  | échéance prévue par la récurrence (clé d'idempotence)                                                                                                                                                            |
+| `status`                               | enum   | `planned` (à venir), `pending`, `cleared` (pointée)                                                                                                                                                              |
+| `is_exceptional`                       | bool   | exclue des moyennes / prévisions                                                                                                                                                                                 |
+| `note`                                 | text?  | commentaire                                                                                                                                                                                                      |
+| `external_id`, `source`, `import_hash` | text?  | dédoublonnage import / synchro ; `import_hash` = compte + empreinte SHA-256 de la ligne de relevé, unique par compte (index partiel `transaction_import_unique`, lignes supprimées comprises jusqu'à leur purge) |
 
 ### `transaction_split` — ventilation (cœur anti-double-comptage)
 

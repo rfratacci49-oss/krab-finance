@@ -5,13 +5,13 @@
   --kf-surface-muted: #f4f4f5;
   --kf-border: #e4e4e7;
   --kf-text: #18181b;
-  --kf-text-muted: #71717a;
+  --kf-text-muted: #63636b;
   --kf-primary: #4f46e5;
   --kf-primary-text: #ffffff;
   --kf-income: #15803d;
   --kf-expense: #b91c1c;
   --kf-transfer: #0369a1;
-  --kf-warning: #b45309;
+  --kf-warning: #92400e;
   --kf-danger: #dc2626;
   --kf-danger-text: #ffffff;
 }

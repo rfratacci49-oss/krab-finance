@@ -163,6 +163,21 @@ Un transfert entre tes comptes apparaît sur les deux comptes avec le type « Tr
 
 Pour récupérer **toutes** tes données (sauvegarde complète), utilise plutôt l'export JSON de l'écran Sécurité.
 
+## 6 quinquies. Importer un relevé de ta banque
+
+Dans l'espace client de ta banque, exporte le relevé au format **CSV**. Puis page **Transactions** → **Importer** :
+
+1. Choisis le compte concerné et le fichier. Il est lu sur ton ordinateur : il n'est ni envoyé ni conservé.
+2. Vérifie les colonnes détectées (date, libellé, montant ou débit / crédit). Tu peux les changer.
+3. Vérifie les lignes. Krab Finance a déjà fait le tri :
+   - **Échéance prévue** : la ligne correspond à une opération récurrente attendue (ton loyer) ; elle sera validée, pas ajoutée une seconde fois.
+   - **Doublon probable** : tu as déjà saisi cette dépense à la main ; la ligne est décochée.
+   - **Déjà importée** : elle vient d'un import précédent ; elle ne peut pas être réimportée.
+   - Un virement vers ton livret est proposé en **Transfert** : vérifie-le, sinon il compterait comme une dépense.
+4. Lis le récapitulatif (dépenses, revenus, transferts) puis **Importer**.
+
+Tu peux réimporter un relevé qui chevauche le précédent sans risque : rien n'est compté deux fois. Les IBAN et numéros de carte présents dans les libellés sont masqués.
+
 ## 7. Les budgets projets
 
 Pour une dépense ponctuelle : vacances, déménagement, travaux.
