@@ -13,9 +13,14 @@ import {
   cn,
   useToast,
 } from "@krab/ui-web";
-import { PROJECT_STATUSES, PROJECT_STATUS_LABELS } from "@krab/validation";
+import {
+  PROJECT_KINDS,
+  PROJECT_KIND_LABELS,
+  PROJECT_STATUSES,
+  PROJECT_STATUS_LABELS,
+} from "@krab/validation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Archive, ArrowLeft, CalendarDays, Plus, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, CalendarDays, Plus, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -51,10 +56,15 @@ export function ProjectDetailView({ id }: { id: string }) {
 
   const update = useMutation(
     trpc.project.update.mutationOptions({
-      onSuccess: async (p) => {
+      onSuccess: async (p, vars) => {
         setArchiving(false);
         await invalidate();
-        toast({ message: `Statut : ${PROJECT_STATUS_LABELS[p.status]}`, tone: "success" });
+        toast({
+          message: vars.kind
+            ? `Type : ${PROJECT_KIND_LABELS[p.kind]}`
+            : `Statut : ${p.kind === "envelope" ? ENVELOPE_STATUS_LABELS[p.status] : PROJECT_STATUS_LABELS[p.status]}`,
+          tone: "success",
+        });
       },
       onError: (e) => toast({ message: errorMessage(e), tone: "error" }),
     }),
@@ -65,7 +75,10 @@ export function ProjectDetailView({ id }: { id: string }) {
         setDeleting(false);
         router.push("/projets");
         await invalidate();
-        toast({ message: "Projet supprimé", tone: "success" });
+        toast({
+          message: project.data?.kind === "envelope" ? "Enveloppe supprimée" : "Projet supprimé",
+          tone: "success",
+        });
       },
       onError: (e) => toast({ message: errorMessage(e), tone: "error" }),
     }),
@@ -87,11 +100,23 @@ export function ProjectDetailView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
-        <QueryError error={project.error} what="ce projet" onRetry={() => project.refetch()} />
+        <QueryError
+          error={project.error}
+          what="ce projet ou cette enveloppe"
+          onRetry={() => project.refetch()}
+        />
       </>
     );
 
   const p = project.data;
+  const isEnvelope = p.kind === "envelope";
+  /** Projet : cycle de vie complet. Enveloppe : disponible ou archivée. */
+  const statusOptions = isEnvelope
+    ? (["active", "archived"] as const).map((s) => ({
+        value: s,
+        label: ENVELOPE_STATUS_LABELS[s],
+      }))
+    : PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_LABELS[s] }));
   const lookups = {
     accounts: accounts.data ?? [],
     categories: categories.data ?? [],
@@ -112,17 +137,48 @@ export function ProjectDetailView({ id }: { id: string }) {
               aria-hidden
             />
             <h1 className="truncate text-2xl font-semibold tracking-tight">{p.name}</h1>
-            <ProjectStatusBadge status={p.status} />
+            <ProjectStatusBadge project={p} />
           </div>
           {p.description ? <p className="mt-1 text-sm text-fg-muted">{p.description}</p> : null}
           <p className="mt-2 flex items-center gap-1.5 text-xs text-fg-muted">
-            <CalendarDays className="size-3.5" aria-hidden />
-            {formatDate(p.startDate)}
-            {p.endDate ? ` → ${formatDate(p.endDate)}` : " · sans date de fin"}
-            {!p.countsInMonthlyBudget ? " · hors budget mensuel" : ""}
+            {isEnvelope ? (
+              <>
+                <Wallet className="size-3.5" aria-hidden />
+                Réserve disponible à tout moment
+              </>
+            ) : (
+              <>
+                <CalendarDays className="size-3.5" aria-hidden />
+                {formatDate(p.startDate)}
+                {p.endDate ? ` → ${formatDate(p.endDate)}` : " · sans date de fin"}
+              </>
+            )}
+            {isEnvelope
+              ? " · ses dépenses ne font pas baisser le budget du mois"
+              : !p.countsInMonthlyBudget
+                ? " · hors budget mensuel"
+                : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          <SelectField
+            label="Type"
+            className="w-36"
+            value={p.kind}
+            disabled={update.isPending}
+            onChange={(e) =>
+              update.mutate({
+                id,
+                kind: e.target.value as (typeof PROJECT_KINDS)[number],
+                // Une enveloppe n'a pas d'échéance : on la rend disponible si elle était terminée.
+                ...(e.target.value === "envelope" &&
+                (p.status === "planned" || p.status === "completed")
+                  ? { status: "active" as const }
+                  : {}),
+              })
+            }
+            options={PROJECT_KINDS.map((k) => ({ value: k, label: PROJECT_KIND_LABELS[k] }))}
+          />
           <SelectField
             label="Statut"
             className="w-40"
@@ -133,7 +189,7 @@ export function ProjectDetailView({ id }: { id: string }) {
               if (status === "archived") setArchiving(true);
               else update.mutate({ id, status });
             }}
-            options={PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_LABELS[s] }))}
+            options={statusOptions}
           />
           {p.status !== "archived" ? (
             <Button variant="secondary" onClick={() => setArchiving(true)}>
@@ -148,11 +204,21 @@ export function ProjectDetailView({ id }: { id: string }) {
 
       <section aria-label="Avancement" className="grid gap-4 sm:grid-cols-3">
         <Stat
-          label="Total prévu"
+          label={isEnvelope ? "Réserve" : "Total prévu"}
           value={money(p.target)}
-          hint={`${p.expenses.length} dépense${p.expenses.length > 1 ? "s" : ""} prévue${p.expenses.length > 1 ? "s" : ""}`}
+          hint={
+            isEnvelope
+              ? p.contributed > 0n
+                ? `dont ${money(p.contributed)} versés par le budget du mois`
+                : `${p.expenses.length} montant${p.expenses.length > 1 ? "s" : ""} réservé${p.expenses.length > 1 ? "s" : ""}`
+              : `${p.expenses.length} dépense${p.expenses.length > 1 ? "s" : ""} prévue${p.expenses.length > 1 ? "s" : ""}`
+          }
         />
-        <Stat label="Dépensé" value={money(p.spent)} hint={`${formatBp(p.progressBp)} du prévu`} />
+        <Stat
+          label={isEnvelope ? "Utilisé" : "Dépensé"}
+          value={money(p.spent)}
+          hint={`${formatBp(p.progressBp)} ${isEnvelope ? "de la réserve" : "du prévu"}`}
+        />
         <Stat
           label={p.remaining < 0n ? "Dépassement" : "Restant"}
           value={money(abs(p.remaining))}
@@ -166,7 +232,7 @@ export function ProjectDetailView({ id }: { id: string }) {
       <div className="mt-8 grid gap-6 xl:grid-cols-2">
         <section aria-labelledby="expenses-title">
           <h2 id="expenses-title" className="mb-3 text-base font-semibold">
-            Dépenses prévues
+            {isEnvelope ? "Montants réservés" : "Dépenses prévues"}
           </h2>
           <PlannedExpenses project={p} onRecordPurchase={(e) => setPanel({ purchase: e })} />
         </section>
@@ -174,7 +240,7 @@ export function ProjectDetailView({ id }: { id: string }) {
         <section aria-labelledby="txs-title">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 id="txs-title" className="text-base font-semibold">
-              Transactions du projet
+              {isEnvelope ? "Transactions de l'enveloppe" : "Transactions du projet"}
             </h2>
             <Button variant="secondary" className="h-9" onClick={() => setPanel("new")}>
               <Plus className="size-4" aria-hidden /> Ajouter une dépense
@@ -185,13 +251,17 @@ export function ProjectDetailView({ id }: { id: string }) {
           ) : txs.error ? (
             <QueryError
               error={txs.error}
-              what="les transactions du projet"
+              what={isEnvelope ? "les transactions de l'enveloppe" : "les transactions du projet"}
               onRetry={() => txs.refetch()}
             />
           ) : txs.data.items.length === 0 ? (
             <EmptyState
               title="Aucune dépense affectée"
-              description="Affecte une dépense à ce projet lors de sa saisie pour suivre l'avancement."
+              description={
+                isEnvelope
+                  ? "Affecte une dépense à cette enveloppe lors de sa saisie pour suivre ce qu'il reste."
+                  : "Affecte une dépense à ce projet lors de sa saisie pour suivre l'avancement."
+              }
             />
           ) : (
             <>
@@ -214,7 +284,9 @@ export function ProjectDetailView({ id }: { id: string }) {
                     "mt-3 inline-block text-sm font-medium text-primary hover:underline",
                   )}
                 >
-                  Voir toutes les transactions du projet
+                  {isEnvelope
+                    ? "Voir toutes les transactions de l'enveloppe"
+                    : "Voir toutes les transactions du projet"}
                 </Link>
               ) : null}
             </>
@@ -225,12 +297,18 @@ export function ProjectDetailView({ id }: { id: string }) {
       <Sheet
         open={!!panel}
         onClose={() => setPanel(null)}
-        title={editing ? "Modifier la transaction" : "Nouvelle dépense du projet"}
+        title={
+          editing
+            ? "Modifier la transaction"
+            : isEnvelope
+              ? "Nouvelle dépense de l'enveloppe"
+              : "Nouvelle dépense du projet"
+        }
       >
         {panel ? (
           <FormReferences
             queries={[accounts, categories, projects]}
-            what="les comptes, catégories et projets"
+            what="les comptes, catégories, projets et enveloppes"
           >
             <TransactionForm
               key={editing ? editing.id : purchase ? `purchase-${purchase.id}` : "new"}
@@ -256,7 +334,11 @@ export function ProjectDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={archiving}
         title={`Archiver « ${p.name} » ?`}
-        description="Le projet disparaîtra des listes actives. Ses transactions et son historique sont conservés ; tu pourras le réactiver en changeant son statut."
+        description={
+          isEnvelope
+            ? "L'enveloppe disparaîtra des listes actives. Ses transactions et son historique sont conservés ; tu pourras la réactiver en changeant son statut."
+            : "Le projet disparaîtra des listes actives. Ses transactions et son historique sont conservés ; tu pourras le réactiver en changeant son statut."
+        }
         confirmLabel="Archiver"
         loading={update.isPending}
         onConfirm={() => update.mutate({ id, status: "archived" })}
@@ -265,8 +347,12 @@ export function ProjectDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={deleting}
         title={`Supprimer « ${p.name} » ?`}
-        description="Le projet et ses dépenses prévues seront supprimés définitivement. Les opérations déjà enregistrées restent dans tes comptes, budgets et statistiques, simplement sans projet."
-        confirmLabel="Supprimer le projet"
+        description={
+          isEnvelope
+            ? "L'enveloppe et ses montants réservés seront supprimés définitivement. Les opérations déjà enregistrées restent dans tes comptes, budgets et statistiques, simplement sans enveloppe."
+            : "Le projet et ses dépenses prévues seront supprimés définitivement. Les opérations déjà enregistrées restent dans tes comptes, budgets et statistiques, simplement sans projet."
+        }
+        confirmLabel={isEnvelope ? "Supprimer l'enveloppe" : "Supprimer le projet"}
         loading={remove.isPending}
         onConfirm={() => remove.mutate({ id })}
         onClose={() => setDeleting(false)}
@@ -282,7 +368,15 @@ function BackLink() {
       href="/projets"
       className="mb-4 inline-flex items-center gap-1 text-sm text-fg-muted hover:text-fg"
     >
-      <ArrowLeft className="size-4" aria-hidden /> Projets
+      <ArrowLeft className="size-4" aria-hidden /> Projets et enveloppes
     </Link>
   );
 }
+
+/** Une enveloppe n'a pas d'échéance : seuls « disponible » et « archivée » ont un sens. */
+const ENVELOPE_STATUS_LABELS: Record<(typeof PROJECT_STATUSES)[number], string> = {
+  planned: "Disponible",
+  active: "Disponible",
+  completed: "Disponible",
+  archived: "Archivée",
+};

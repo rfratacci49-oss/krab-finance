@@ -37,7 +37,7 @@ export async function signUp(page: Page, firstName = "Krab") {
 /** Navigation par le menu principal. */
 export async function goTo(
   page: Page,
-  section: "Tableau de bord" | "Transactions" | "Budgets" | "Projets" | "Comptes",
+  section: "Tableau de bord" | "Transactions" | "Budgets" | "Projets et enveloppes" | "Comptes",
 ) {
   await page.getByRole("link", { name: section, exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: section })).toBeVisible();
@@ -70,6 +70,8 @@ export interface TxInput {
   label: string;
   category?: string;
   account?: string;
+  /** Nom du projet ou de l'enveloppe, tel qu'affiché dans la liste. */
+  project?: string;
 }
 
 /** Remplit le formulaire de transaction ouvert dans `dialog` (sans le valider). */
@@ -84,6 +86,9 @@ export async function fillTransaction(dialog: Locator, tx: TxInput) {
   if (tx.account) await dialog.getByLabel("Compte").selectOption({ label: tx.account });
   if (tx.category) {
     await dialog.getByLabel("Catégorie", { exact: true }).selectOption({ label: tx.category });
+  }
+  if (tx.project) {
+    await dialog.getByLabel("Projet ou enveloppe (facultatif)").selectOption({ label: tx.project });
   }
 }
 

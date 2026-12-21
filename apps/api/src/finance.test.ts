@@ -964,4 +964,168 @@ suite("scénario financier", () => {
       expect((await u.api.project.get({ id: u.projectId })).target).toBe(8000n);
     });
   });
+
+  describe("projets et enveloppes", () => {
+    it("un projet par défaut ; une enveloppe n'a jamais de date de fin", async () => {
+      const u = await newUser();
+      const projet = await u.api.project.create({
+        name: "Vacances d'été",
+        startDate: "2026-07-01",
+        endDate: "2026-07-31",
+      });
+      expect(projet.kind).toBe("project");
+
+      await expect(
+        u.api.project.create({
+          kind: "envelope",
+          name: "Cadeaux",
+          startDate: "2026-01-01",
+          endDate: "2026-12-31",
+        }),
+      ).rejects.toThrow(/pas de date de fin/);
+      const cadeaux = await u.api.project.create({
+        kind: "envelope",
+        name: "Cadeaux",
+        startDate: "2026-01-01",
+        status: "active",
+        expenses: [{ name: "Anniversaires", amount: "200" }],
+      });
+      expect(cadeaux).toMatchObject({ kind: "envelope", endDate: null, status: "active" });
+      // Sans statut, une enveloppe est disponible d'emblée (jamais « à venir »).
+      const sante = await u.api.project.create({
+        kind: "envelope",
+        name: "Santé",
+        startDate: "2026-01-01",
+      });
+      expect(sante.status).toBe("active");
+      await u.api.project.delete({ id: sante.id });
+      await expect(u.api.project.update({ id: cadeaux.id, endDate: "2026-12-31" })).rejects.toThrow(
+        /pas de date de fin/,
+      );
+
+      // Même calcul que pour un projet : réserve = Σ montants réservés.
+      const listed = await u.api.project.list();
+      expect(listed.map((p) => [p.name, p.kind, p.target])).toEqual([
+        ["Cadeaux", "envelope", 20000n],
+        ["Vacances d'été", "project", 0n],
+      ]);
+
+      // Passer un projet en enveloppe efface sa date de fin ; l'inverse la laisse vide.
+      const converted = await u.api.project.update({ id: projet.id, kind: "envelope" });
+      expect(converted).toMatchObject({ kind: "envelope", endDate: null, status: "active" });
+      const back = await u.api.project.update({ id: projet.id, kind: "project" });
+      expect(back).toMatchObject({ kind: "project", endDate: null });
+    });
+
+    it("le budget alimente une enveloppe ; payer depuis l'enveloppe ne fait pas baisser le budget", async () => {
+      const u = await newUser();
+      const cc = (
+        await u.api.account.create({
+          name: "Courant",
+          type: "checking",
+          initialBalance: "2000",
+          openingDate: "2026-01-01",
+        })
+      ).id;
+      const cadeaux = await u.api.project.create({
+        kind: "envelope",
+        name: "Cadeaux",
+        startDate: "2026-01-01",
+      });
+      const projet = await u.api.project.create({ name: "Voyage", startDate: "2026-06-01" });
+
+      // Seule une enveloppe peut être alimentée, et sans catégorie.
+      await expect(
+        u.api.budget.upsertLine({
+          month: "2026-11",
+          name: "X",
+          projectId: projet.id,
+          planned: "1",
+        }),
+      ).rejects.toThrow(/Seule une enveloppe/);
+      await expect(
+        u.api.budget.upsertLine({
+          month: "2026-11",
+          name: "X",
+          projectId: cadeaux.id,
+          categoryId: u.cat("Cadeaux"),
+          planned: "1",
+        }),
+      ).rejects.toThrow(/ne suit pas de catégorie/);
+
+      // Versement de 50 € en novembre : compté comme affecté, « mis de côté » d'emblée.
+      await u.api.budget.upsertLine({
+        month: "2026-11",
+        name: "Courses",
+        categoryId: u.cat("Courses"),
+        planned: "300",
+      });
+      await u.api.budget.upsertLine({
+        month: "2026-11",
+        name: "Cadeaux",
+        categoryId: u.cat("Cadeaux"),
+        planned: "40",
+      });
+      await u.api.budget.upsertLine({
+        month: "2026-11",
+        name: "Versement Cadeaux",
+        projectId: cadeaux.id,
+        planned: "50",
+      });
+      // Un versement prévu pour un mois futur ne remplit pas encore l'enveloppe.
+      await u.api.budget.upsertLine({
+        month: "2099-01",
+        name: "Versement Cadeaux",
+        projectId: cadeaux.id,
+        planned: "999",
+      });
+
+      // Dépense de 30 € payée depuis l'enveloppe, catégorie Cadeaux.
+      await u.api.transaction.create({
+        type: "expense",
+        accountId: cc,
+        amount: "30",
+        date: "2026-11-10",
+        label: "Livre",
+        categoryId: u.cat("Cadeaux"),
+        projectId: cadeaux.id,
+      });
+
+      const b = (await u.api.budget.get({ month: "2026-11" }))!;
+      const line = (name: string) => b.lines.find((l) => l.name === name)!;
+      expect(line("Versement Cadeaux")).toMatchObject({
+        group: "envelope",
+        planned: 5000n,
+        consumed: 5000n,
+        remaining: 0n,
+        status: "ok",
+      });
+      // Le poste Cadeaux n'est pas consommé, rien n'est « hors budget ».
+      expect(line("Cadeaux").consumed).toBe(0n);
+      expect(b.summary.unbudgeted).toBe(0n);
+      expect(b.summary.allocated).toBe(39000n);
+
+      // La dépense compte une seule fois dans les statistiques ; le versement n'est pas une dépense.
+      expect((await u.api.stats.month({ month: "2026-11" })).expense).toBe(3000n);
+
+      const env = await u.api.project.get({ id: cadeaux.id });
+      expect(env).toMatchObject({
+        contributed: 5000n,
+        target: 5000n,
+        spent: 3000n,
+        remaining: 2000n,
+      });
+
+      // Une enveloppe alimentée ne redevient pas un projet ; supprimée, ses versements restent des lignes libres.
+      await expect(u.api.project.update({ id: cadeaux.id, kind: "project" })).rejects.toThrow(
+        /alimentée par le budget/,
+      );
+      await u.api.project.delete({ id: cadeaux.id });
+      const after = (await u.api.budget.get({ month: "2026-11" }))!;
+      expect(after.lines.find((l) => l.name === "Versement Cadeaux")).toMatchObject({
+        projectId: null,
+        planned: 5000n,
+      });
+    });
+  });
 });

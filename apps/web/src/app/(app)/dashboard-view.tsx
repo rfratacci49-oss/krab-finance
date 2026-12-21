@@ -208,7 +208,7 @@ export function DashboardView() {
                   className="mt-2"
                   percent={bpToPercent(budgetBp)}
                   tone={b.summary.variableConsumed > b.summary.variablePlanned ? "over" : "ok"}
-                  label={`Enveloppes variables consommées à ${formatBp(budgetBp)}`}
+                  label={`Postes variables consommés à ${formatBp(budgetBp)}`}
                 />
                 <p className="mt-1.5 text-xs text-fg-muted tabular-nums">
                   {money(b.summary.variableConsumed)} consommés sur{" "}
@@ -302,17 +302,17 @@ export function DashboardView() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Panel title="Prévu et réel par enveloppe">
+        <Panel title="Prévu et réel par poste">
           {budget.isPending ? (
             <Skeleton className="h-64" />
           ) : budget.error ? (
             <QueryError
               error={budget.error}
-              what="les enveloppes"
+              what="les postes du budget"
               onRetry={() => budget.refetch()}
             />
           ) : !b || b.lines.filter((l) => l.group !== "income").length === 0 ? (
-            muted("Aucune enveloppe de dépense pour ce mois.")
+            muted("Aucun poste de dépense pour ce mois.")
           ) : (
             <PlannedVsActualChart
               data={b.lines
@@ -443,10 +443,10 @@ export function DashboardView() {
       <section className="mt-6" aria-labelledby="projects-title">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="projects-title" className="text-sm font-semibold">
-            Projets en cours
+            Projets en cours et enveloppes
           </h2>
           <Link href="/projets" className="text-xs font-medium text-primary hover:underline">
-            Tous les projets
+            Tout voir
           </Link>
         </div>
         {projects.isPending ? (
@@ -454,14 +454,14 @@ export function DashboardView() {
         ) : projects.error ? (
           <QueryError
             error={projects.error}
-            what="les projets"
+            what="les projets et enveloppes"
             onRetry={() => projects.refetch()}
           />
         ) : activeProjects.length === 0 ? (
           <Card className="text-sm text-fg-muted">
-            Aucun projet en cours.{" "}
+            Aucun projet en cours ni enveloppe.{" "}
             <Link href="/projets" className="font-medium text-primary hover:underline">
-              Créer un projet
+              Créer un projet ou une enveloppe
             </Link>
           </Card>
         ) : (
@@ -474,7 +474,7 @@ export function DashboardView() {
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p className="truncate font-medium">{p.name}</p>
-                    <ProjectStatusBadge status={p.status} />
+                    <ProjectStatusBadge project={p} />
                   </div>
                   <ProjectProgress project={p} />
                   <p className="mt-1.5 text-xs text-fg-muted tabular-nums">

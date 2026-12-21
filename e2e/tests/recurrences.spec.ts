@@ -22,7 +22,7 @@ const occurrence = (page: Page, label: string) =>
     .getByRole("listitem")
     .filter({ has: page.getByText(label, { exact: true }) });
 
-/** Ligne d'enveloppe du budget. */
+/** Ligne de poste du budget. */
 function budgetLine(page: Page, name: string): Locator {
   return page
     .getByRole("listitem")

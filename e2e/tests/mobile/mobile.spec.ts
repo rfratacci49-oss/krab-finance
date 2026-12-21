@@ -122,7 +122,7 @@ test("modifier puis supprimer une transaction, avec annulation", async ({ page }
 });
 
 test("budgets du mois : reste à dépenser", async ({ page }) => {
-  // Budget du mois préparé sur le Web : une enveloppe Courses de 300,00 €.
+  // Budget du mois préparé sur le Web : un poste Courses de 300,00 €.
   await page.getByRole("link", { name: "Budgets", exact: true }).first().click();
   await page.getByRole("button", { name: "Créer un budget vide" }).click();
   await page.getByRole("button", { name: "Ajouter une ligne" }).click();
@@ -134,7 +134,7 @@ test("budgets du mois : reste à dépenser", async ({ page }) => {
 
   await openMobile(page);
   await addFirstExpense(page, "120,45", "Courses");
-  // Reste de l'enveloppe affiché dans la confirmation (parcours P1).
+  // Reste du poste affiché dans la confirmation (parcours P1).
   await expect(page.getByTestId("confirmation-reste")).toContainText(eur("179,55"));
 
   await page.getByTestId("onglet-budgets").click();

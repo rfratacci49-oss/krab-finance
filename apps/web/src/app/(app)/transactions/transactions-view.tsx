@@ -9,6 +9,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExportDialog } from "@/components/export-dialog";
 import { FormReferences } from "@/components/form-references";
+import { projectLabel } from "@/components/project-progress";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { QueryError } from "@/components/query-error";
 import { TransactionForm } from "@/components/transaction-form";
@@ -213,12 +214,12 @@ export function TransactionsView() {
             ]}
           />
           <SelectField
-            label="Projet"
+            label="Projet ou enveloppe"
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             options={[
-              { value: "", label: "Tous les projets" },
-              ...lookups.projects.map((p) => ({ value: p.id, label: p.name })),
+              { value: "", label: "Tous les projets et enveloppes" },
+              ...lookups.projects.map((p) => ({ value: p.id, label: projectLabel(p) })),
             ]}
           />
           <SelectField
@@ -322,7 +323,7 @@ export function TransactionsView() {
         {panel?.kind === "create" || panel?.kind === "edit" ? (
           <FormReferences
             queries={[accounts, categories, projects]}
-            what="les comptes, catégories et projets"
+            what="les comptes, catégories, projets et enveloppes"
           >
             <TransactionForm
               key={panel.kind === "edit" ? panel.tx.id : "new"}

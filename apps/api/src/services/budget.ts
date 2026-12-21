@@ -2,14 +2,16 @@
 import { and, asc, desc, eq, isNull, lt, schema } from "@krab/db";
 import { type BudgetLineState, budgetLineState, monthlyPlan, previousMonth } from "@krab/domain";
 import type { budgetLineInput } from "@krab/validation";
+import { TRPCError } from "@trpc/server";
 import type { z } from "zod";
 import { savingsByAccount, sumsByCategory } from "./aggregates";
 import { type Db, type Tx, assertOwned, notFound } from "./common";
 
-const { budgetPeriod, budgetLine, category } = schema;
+const { budgetPeriod, budgetLine, category, project } = schema;
 const firstDay = (month: string) => `${month}-01`;
 
-type LineGroup = "income" | "fixed" | "variable" | "savings";
+/** `envelope` : versement du mois dans une enveloppe (ligne liée à un projet de genre enveloppe). */
+type LineGroup = "income" | "fixed" | "variable" | "savings" | "envelope";
 
 async function findPeriod(db: Db, userId: string, month: string) {
   const [p] = await db
@@ -60,6 +62,11 @@ async function consumedFor(
   const ownLine = new Set(lines.map((l) => l.line.categoryId).filter(Boolean));
   const result = new Map<string, bigint>();
   for (const { line, categoryGroup, categoryKind } of lines) {
+    // Versement dans une enveloppe : l'argent est mis de côté dès qu'il est budgété.
+    if (line.projectId) {
+      result.set(line.id, line.planned);
+      continue;
+    }
     if (!line.categoryId) {
       result.set(line.id, 0n);
       continue;
@@ -102,7 +109,7 @@ export async function getBudget(db: Db, userId: string, month: string) {
       const prevLines = await linesWithCategory(db, prev.id);
       const prevConsumed = (await consumedFor(db, userId, prevMonth, prevLines)).consumed;
       for (const { line } of lines) {
-        if (line.rollover === "none" || !line.categoryId) continue;
+        if (line.rollover === "none" || !line.categoryId || line.projectId) continue;
         const p = prevLines.find((x) => x.line.categoryId === line.categoryId);
         if (!p) continue;
         const remaining = p.line.planned - (prevConsumed.get(p.line.id) ?? 0n);
@@ -112,8 +119,9 @@ export async function getBudget(db: Db, userId: string, month: string) {
   }
 
   const items = lines.map(({ line, categoryGroup, categoryName }) => {
-    const group: LineGroup =
-      categoryGroup === "income" || categoryGroup === "fixed" || categoryGroup === "savings"
+    const group: LineGroup = line.projectId
+      ? "envelope"
+      : categoryGroup === "income" || categoryGroup === "fixed" || categoryGroup === "savings"
         ? categoryGroup
         : "variable";
     const state: BudgetLineState = budgetLineState({
@@ -123,7 +131,7 @@ export async function getBudget(db: Db, userId: string, month: string) {
     });
     // L'alerte « bientôt épuisé » n'a de sens que pour les enveloppes de dépenses variables :
     // une charge fixe payée à 100 % est normale, un revenu ou une épargne au-delà du prévu est une bonne nouvelle.
-    if (group === "income" || group === "savings") state.status = "ok";
+    if (group === "income" || group === "savings" || group === "envelope") state.status = "ok";
     if (group === "fixed" && state.status === "warning") state.status = "ok";
     return {
       ...line,
@@ -202,16 +210,42 @@ export async function copyFromPrevious(
     if (!source) throw notFound("Budget précédent");
     const target = await ensurePeriod(tx, userId, month);
     const existing = await tx
-      .select({ categoryId: budgetLine.categoryId, name: budgetLine.name })
+      .select({
+        categoryId: budgetLine.categoryId,
+        projectId: budgetLine.projectId,
+        name: budgetLine.name,
+      })
       .from(budgetLine)
       .where(and(eq(budgetLine.budgetPeriodId, target.id), isNull(budgetLine.deletedAt)));
     const srcLines = await tx
       .select()
       .from(budgetLine)
       .where(and(eq(budgetLine.budgetPeriodId, source.id), isNull(budgetLine.deletedAt)));
+    // Versements vers une enveloppe supprimée ou redevenue projet : non repris.
+    const envelopes = new Set(
+      (
+        await tx
+          .select({ id: project.id })
+          .from(project)
+          .where(
+            and(
+              eq(project.userId, userId),
+              eq(project.kind, "envelope"),
+              isNull(project.deletedAt),
+            ),
+          )
+      ).map((p) => p.id),
+    );
     const toCopy = srcLines.filter(
       (l) =>
-        !existing.some((e) => (l.categoryId ? e.categoryId === l.categoryId : e.name === l.name)),
+        (!l.projectId || envelopes.has(l.projectId)) &&
+        !existing.some((e) =>
+          l.projectId
+            ? e.projectId === l.projectId
+            : l.categoryId
+              ? e.categoryId === l.categoryId
+              : !e.projectId && e.name === l.name,
+        ),
     );
     if (toCopy.length) {
       await tx.insert(budgetLine).values(
@@ -220,6 +254,7 @@ export async function copyFromPrevious(
           budgetGroupId: l.budgetGroupId,
           categoryId: l.categoryId,
           accountId: l.accountId,
+          projectId: l.projectId,
           name: l.name,
           planned: l.planned,
           rollover: l.rollover,
@@ -248,13 +283,16 @@ export async function upsertLine(
   return db.transaction(async (tx) => {
     await assertOwned(tx, userId, "category", [input.categoryId], { allowArchived: true });
     await assertOwned(tx, userId, "account", [input.accountId]);
+    if (input.projectId) await assertEnvelope(tx, userId, input.projectId);
     const period = await ensurePeriod(tx, userId, input.month);
     const values = {
       name: input.name,
-      categoryId: input.categoryId ?? null,
+      categoryId: input.projectId ? null : (input.categoryId ?? null),
       accountId: input.accountId ?? null,
+      projectId: input.projectId ?? null,
       planned: input.planned,
-      rollover: input.rollover,
+      // Un versement est mis de côté en entier : pas de reliquat à reporter.
+      rollover: input.projectId ? ("none" as const) : input.rollover,
       color: input.color ?? null,
       note: input.note ?? null,
     };
@@ -285,6 +323,21 @@ export async function upsertLine(
       .returning();
     return created!;
   });
+}
+
+/** Seule une enveloppe (non supprimée, de l'utilisateur) peut être alimentée par le budget. */
+async function assertEnvelope(db: Db, userId: string, id: string) {
+  const [row] = await db
+    .select({ kind: project.kind })
+    .from(project)
+    .where(and(eq(project.id, id), eq(project.userId, userId), isNull(project.deletedAt)));
+  if (!row) throw notFound("Enveloppe");
+  if (row.kind !== "envelope") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Seule une enveloppe peut être alimentée par le budget du mois",
+    });
+  }
 }
 
 export async function deleteLine(db: Db, userId: string, id: string) {

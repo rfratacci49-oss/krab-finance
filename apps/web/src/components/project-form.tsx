@@ -12,6 +12,7 @@ import {
 import {
   PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
+  type ProjectKind,
   plannedExpenseInput,
   projectCreateInput,
 } from "@krab/validation";
@@ -22,8 +23,18 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { money, todayIso } from "@/lib/format";
 import { useInvalidateFinance } from "@/lib/use-invalidate";
 
-/** Création d'un projet (P4) : pas de budget fixe, des dépenses prévues dont il est la somme. */
-export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
+/**
+ * Création d'un projet (P4) ou d'une enveloppe : pas de budget fixe, des montants prévus dont il
+ * est la somme. Un projet est daté ; une enveloppe est une réserve sans date ni statut à suivre.
+ */
+export function ProjectForm({
+  kind = "project",
+  onDone,
+}: {
+  kind?: ProjectKind;
+  onDone: (id?: string) => void;
+}) {
+  const isEnvelope = kind === "envelope";
   const trpc = useTRPC();
   const toast = useToast();
   const invalidate = useInvalidateFinance();
@@ -44,7 +55,10 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
     trpc.project.create.mutationOptions({
       onSuccess: async (p) => {
         await invalidate();
-        toast({ message: `Projet « ${p.name} » créé`, tone: "success" });
+        toast({
+          message: `${isEnvelope ? "Enveloppe" : "Projet"} « ${p.name} » créé${isEnvelope ? "e" : ""}`,
+          tone: "success",
+        });
         onDone(p.id);
       },
     }),
@@ -65,11 +79,13 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const parsed = projectCreateInput.safeParse({
+      kind,
       name,
       description: description.trim() || null,
-      startDate,
-      endDate: endDate || null,
-      status,
+      // Une enveloppe est disponible dès sa création, sans échéance.
+      startDate: isEnvelope ? todayIso() : startDate,
+      endDate: isEnvelope ? null : endDate || null,
+      status: isEnvelope ? "active" : status,
       countsInMonthlyBudget: counts,
       color,
       expenses,
@@ -83,7 +99,7 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <TextField
         label="Nom"
-        placeholder="Ex. Déménagement"
+        placeholder={isEnvelope ? "Ex. Cadeaux" : "Ex. Déménagement"}
         value={name}
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
@@ -96,33 +112,39 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
         value={description}
         onChange={(e) => setDescription(e.target.value)}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Début"
-          type="date"
-          value={startDate}
-          onChange={(e) => setStartDate(e.target.value)}
-          error={errors.startDate}
-          required
-        />
-        <TextField
-          label="Fin (facultatif)"
-          type="date"
-          value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
-          error={errors.endDate}
-        />
-      </div>
+      {isEnvelope ? null : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Début"
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            error={errors.startDate}
+            required
+          />
+          <TextField
+            label="Fin (facultatif)"
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            error={errors.endDate}
+          />
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <SelectField
-          label="Statut"
-          value={status}
-          onChange={(e) => setStatus(e.target.value as typeof status)}
-          options={PROJECT_STATUSES.filter((s) => s !== "archived").map((s) => ({
-            value: s,
-            label: PROJECT_STATUS_LABELS[s],
-          }))}
-        />
+        {isEnvelope ? (
+          <div />
+        ) : (
+          <SelectField
+            label="Statut"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as typeof status)}
+            options={PROJECT_STATUSES.filter((s) => s !== "archived").map((s) => ({
+              value: s,
+              label: PROJECT_STATUS_LABELS[s],
+            }))}
+          />
+        )}
         <TextField
           label="Couleur"
           type="color"
@@ -133,7 +155,9 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-sm font-medium">Dépenses prévues</legend>
+        <legend className="mb-1.5 text-sm font-medium">
+          {isEnvelope ? "Montants réservés" : "Dépenses prévues"}
+        </legend>
         {expenses.length ? (
           <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
             {expenses.map((e, i) => (
@@ -151,14 +175,15 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
               </li>
             ))}
             <li className="flex justify-between gap-2 py-1.5 pr-9 pl-3 text-sm font-semibold">
-              <span>Total prévu</span>
+              <span>{isEnvelope ? "Total réservé" : "Total prévu"}</span>
               <span className="tabular-nums">{money(total)}</span>
             </li>
           </ul>
         ) : (
           <p className="text-xs text-fg-muted">
-            Ex. Canapé 80 €, Four 250 €… Le budget du projet est la somme de ses dépenses prévues ;
-            tu pourras en ajouter plus tard.
+            {isEnvelope
+              ? "Ex. Anniversaires 200 €, Noël 300 €… La réserve est la somme de ces montants ; tu pourras en ajouter plus tard."
+              : "Ex. Canapé 80 €, Four 250 €… Le budget du projet est la somme de ses dépenses prévues ; tu pourras en ajouter plus tard."}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -171,8 +196,8 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
                 addExpense();
               }
             }}
-            placeholder="Ex. Canapé"
-            aria-label="Nom de la dépense prévue"
+            placeholder={isEnvelope ? "Ex. Anniversaires" : "Ex. Canapé"}
+            aria-label={isEnvelope ? "Nom du montant réservé" : "Nom de la dépense prévue"}
             maxLength={60}
             className="h-10 min-w-0 flex-1 basis-40 rounded-lg border border-border bg-surface px-3 text-sm placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
           />
@@ -187,7 +212,7 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
             }}
             inputMode="decimal"
             placeholder="0,00 €"
-            aria-label="Montant prévu (€)"
+            aria-label={isEnvelope ? "Montant réservé (€)" : "Montant prévu (€)"}
             className="h-10 w-28 rounded-lg border border-border bg-surface px-3 text-right text-sm tabular-nums placeholder:text-fg-muted focus:outline-2 focus:outline-offset-1 focus:outline-primary"
           />
           <Button type="button" variant="secondary" onClick={addExpense}>
@@ -201,16 +226,27 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
         ) : null}
       </fieldset>
 
-      <CheckboxField
-        label="Compte dans le budget mensuel"
-        hint="Décoche pour un projet financé par l'épargne : ses dépenses ne consommeront pas les enveloppes du mois."
-        checked={counts}
-        onChange={(e) => setCounts(e.target.checked)}
-      />
+      {isEnvelope ? (
+        <p className="text-xs text-fg-muted">
+          Tu pourras l&apos;alimenter chaque mois depuis l&apos;onglet Budgets. Ce que tu paies
+          depuis l&apos;enveloppe ne fait pas baisser le budget du mois : l&apos;argent a déjà été
+          mis de côté.
+        </p>
+      ) : (
+        <CheckboxField
+          label="Compte dans le budget mensuel"
+          hint="Décoche pour un projet financé par l'épargne : ses dépenses ne consommeront pas les postes du budget du mois."
+          checked={counts}
+          onChange={(e) => setCounts(e.target.checked)}
+        />
+      )}
 
       {create.error ? (
         <p className="text-sm text-danger" role="alert">
-          {errorMessage(create.error, "Impossible de créer le projet.")}
+          {errorMessage(
+            create.error,
+            isEnvelope ? "Impossible de créer l'enveloppe." : "Impossible de créer le projet.",
+          )}
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
@@ -218,7 +254,7 @@ export function ProjectForm({ onDone }: { onDone: (id?: string) => void }) {
           Annuler
         </Button>
         <Button type="submit" loading={create.isPending}>
-          Créer le projet
+          {isEnvelope ? "Créer l'enveloppe" : "Créer le projet"}
         </Button>
       </div>
     </form>

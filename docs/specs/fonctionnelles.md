@@ -49,7 +49,9 @@
 
 - **R17** Statut automatique proposé : à venir (avant début), en cours, terminé (après la fin ou cible atteinte), archivé (manuel).
 - **R18** Une ventilation peut avoir catégorie + projet : elle compte dans le budget mensuel de sa catégorie **et** dans le projet, mais une seule fois dans les dépenses globales.
-- **R19** Option par projet : « exclure du budget mensuel » (ex. achat de voiture financé par l'épargne) — la dépense compte alors dans le projet et les statistiques globales, mais pas dans les enveloppes mensuelles.
+- **R19** Option par projet : « exclure du budget mensuel » (ex. achat de voiture financé par l'épargne) — la dépense compte alors dans le projet et les statistiques globales, mais pas dans les postes du budget mensuel.
+- **R19 bis** Projet ou enveloppe : un **projet** vise un moment précis (daté, statut à venir / en cours / terminé) ; une **enveloppe** est une réserve sans date de fin, utilisable n'importe quand (disponible ou archivée). Même calcul (prévu = Σ montants prévus, dépensé, restant), même onglet. « Enveloppe » ne désigne plus les lignes du budget mensuel, appelées **postes**.
+- **R19 ter** Une ligne du budget mensuel peut **verser** un montant dans une enveloppe (sans catégorie) : il compte comme affecté et mis de côté dans le mois, et s'ajoute à la réserve de l'enveloppe. Une dépense payée depuis une enveloppe ne consomme aucun poste du budget mensuel (pas de double comptage avec le versement), mais compte une fois dans les statistiques.
 
 ### Comptes
 
@@ -104,7 +106,7 @@
 
 ### P3 — Suivre le mois
 
-Dashboard : revenus, dépenses, reste à dépenser, enveloppes par % consommé, alertes de dépassement, comparaison prévu / réel.
+Dashboard : revenus, dépenses, reste à dépenser, postes par % consommé, alertes de dépassement, comparaison prévu / réel.
 
 ### P4 — Mettre de côté et suivre un projet (ex. Vacances)
 
@@ -123,7 +125,7 @@ Compte → « Ajuster le solde » → saisir le solde bancaire réel → l'écar
 
 - **Ventilation** : part d'une transaction affectée à une catégorie / un projet.
 - **Reste à affecter** : revenus prévus non encore répartis dans le budget.
-- **Reste à dépenser** : ce qu'il reste dans les enveloppes de dépenses variables.
+- **Reste à dépenser** : ce qu'il reste dans les postes de dépenses variables.
 - **Reste à vivre** : revenus − charges fixes (notion du fichier Excel).
 - **Transfert** : mouvement entre deux comptes de l'utilisateur, neutre pour les statistiques.
 - **Objectif d'épargne** : cible à atteindre, financée par la part d'un compte (par priorité) ou par un montant saisi ; vue calculée, jamais une écriture.

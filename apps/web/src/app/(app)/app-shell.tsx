@@ -26,7 +26,12 @@ const nav = [
   { href: "/transactions", label: "Transactions", short: "Transactions", Icon: ReceiptText },
   { href: "/budgets", label: "Budgets", short: "Budgets", Icon: PiggyBank },
   { href: "/recurrences", label: "Récurrences", short: "Récurr.", Icon: Repeat },
-  { href: "/projets", label: "Projets", short: "Projets", Icon: FolderKanban },
+  {
+    href: "/projets",
+    label: "Projets et enveloppes",
+    short: "Projets",
+    Icon: FolderKanban,
+  },
   { href: "/objectifs", label: "Objectifs", short: "Object.", Icon: Target },
 ];
 

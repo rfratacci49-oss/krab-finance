@@ -5,7 +5,7 @@ test("projet : dépenses prévues, achat rattaché, avancement puis suppression"
   await signUp(page);
   await createAccount(page, "Compte courant", "2 000,00");
 
-  await goTo(page, "Projets");
+  await goTo(page, "Projets et enveloppes");
   await page.getByRole("button", { name: "Nouveau projet" }).first().click();
   const form = page.getByRole("dialog", { name: "Nouveau projet" });
   await form.getByLabel("Nom", { exact: true }).fill("Déménagement");
@@ -66,12 +66,56 @@ test("projet : dépenses prévues, achat rattaché, avancement puis suppression"
   await expect(statValue(page, "Dépenses du mois")).toHaveText(eur("95,00"));
 
   // Suppression du projet : l'opération reste.
-  await goTo(page, "Projets");
+  await goTo(page, "Projets et enveloppes");
   await page.getByRole("link", { name: "Déménagement" }).click();
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
   await page.getByRole("button", { name: "Supprimer le projet" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Projets" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Projets et enveloppes" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Déménagement" })).toHaveCount(0);
   await goTo(page, "Tableau de bord");
   await expect(statValue(page, "Dépenses du mois")).toHaveText(eur("95,00"));
+});
+
+test("enveloppe : réserve sans date, rangée à part des projets, convertible en projet", async ({
+  page,
+}) => {
+  await signUp(page);
+  await createAccount(page, "Compte courant", "1 000,00");
+
+  await goTo(page, "Projets et enveloppes");
+  await page.getByRole("button", { name: "Nouvelle enveloppe" }).first().click();
+  const form = page.getByRole("dialog", { name: "Nouvelle enveloppe" });
+  // Ni dates ni statut : une enveloppe est utilisable n'importe quand.
+  await expect(form.getByLabel("Début")).toHaveCount(0);
+  await expect(form.getByLabel("Statut")).toHaveCount(0);
+  await form.getByLabel("Nom", { exact: true }).fill("Cadeaux");
+  await form.getByRole("textbox", { name: "Nom du montant réservé" }).fill("Anniversaires");
+  await form.getByRole("textbox", { name: "Montant réservé (€)" }).fill("200");
+  await form.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await form.getByRole("button", { name: "Créer l'enveloppe" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Cadeaux" })).toBeVisible();
+  await expect(page.getByText("Réserve disponible à tout moment")).toBeVisible();
+  const progress = page.getByRole("region", { name: "Avancement" });
+  await expect(
+    progress.getByText("Réserve", { exact: true }).locator("xpath=following-sibling::p[1]"),
+  ).toHaveText(eur("200,00"));
+
+  // Rangée dans la section Enveloppes, pas dans Projets.
+  await goTo(page, "Projets et enveloppes");
+  const envelopes = page.getByRole("region", { name: "Enveloppes" });
+  await expect(envelopes.getByRole("link", { name: "Cadeaux" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Projets", exact: true })
+      .getByRole("link", { name: "Cadeaux" }),
+  ).toHaveCount(0);
+
+  // Conversion en projet : elle passe dans la section Projets.
+  await envelopes.getByRole("link", { name: "Cadeaux" }).click();
+  await page.getByLabel("Type").selectOption({ label: "Projet" });
+  await expect(page.getByText("Type : Projet")).toBeVisible();
+  await expect(progress.getByText("Total prévu", { exact: true })).toBeVisible();
 });

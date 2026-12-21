@@ -20,7 +20,7 @@ const GROUPS = [
 ] as const;
 
 /**
- * US-8.4 : reste à dépenser du mois et avancement des enveloppes (hors revenus).
+ * US-8.4 : reste à dépenser du mois et avancement des postes (hors revenus).
  * EPIC 9 : échéances récurrentes du mois, à valider ou ignorer.
  */
 export default function Budgets() {
@@ -60,7 +60,7 @@ export default function Budgets() {
   else if (sections.length === 0)
     body = (
       <EmptyState
-        title="Aucune enveloppe ce mois-ci"
+        title="Aucun poste ce mois-ci"
         message="Ajoute des lignes de budget depuis l'application Web."
       />
     );

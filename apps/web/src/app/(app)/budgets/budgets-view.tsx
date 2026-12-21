@@ -43,6 +43,7 @@ const GROUPS: { key: BudgetLine["group"]; title: string; consumedLabel: string }
   { key: "fixed", title: "Charges fixes", consumedLabel: "Payé" },
   { key: "variable", title: "Dépenses variables", consumedLabel: "Dépensé" },
   { key: "savings", title: "Épargne", consumedLabel: "Épargné" },
+  { key: "envelope", title: "Versements dans les enveloppes", consumedLabel: "Mis de côté" },
 ];
 
 const ROLLOVER_OPTIONS = [
@@ -97,7 +98,7 @@ export function BudgetsView() {
     <>
       <PageHeader
         title="Budgets"
-        description="Prépare et suis ton budget mensuel, enveloppe par enveloppe."
+        description="Prépare et suis ton budget mensuel, poste par poste."
         action={<MonthSwitcher month={month} onChange={setMonth} />}
       />
 
@@ -116,7 +117,7 @@ export function BudgetsView() {
         <>
           <EmptyState
             title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}
-            description="Reprends les enveloppes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
+            description="Reprends les postes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
             action={
               <div className="flex flex-col items-center gap-3">
                 <div className="flex flex-wrap justify-center gap-2">
@@ -153,7 +154,7 @@ export function BudgetsView() {
           <Summary budget={budget.data} onEditIncome={() => setIncomeOpen(true)} />
           <UpcomingOccurrences month={month} className="mt-6" />
           <div className="mt-8 mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Enveloppes</h2>
+            <h2 className="text-base font-semibold">Postes du budget</h2>
             <Button onClick={() => setEditing("new")}>
               <Plus className="size-4" aria-hidden /> Ajouter une ligne
             </Button>
@@ -161,7 +162,7 @@ export function BudgetsView() {
           {budget.data.lines.length === 0 ? (
             <EmptyState
               title="Aucune ligne de budget"
-              description="Ajoute tes revenus, charges fixes, enveloppes de dépenses et objectifs d'épargne."
+              description="Ajoute tes revenus, charges fixes, postes de dépenses et objectifs d'épargne."
             />
           ) : (
             <div className="flex flex-col gap-6">
@@ -320,15 +321,11 @@ function Summary({ budget, onEditIncome }: { budget: Budget; onEditIncome: () =>
         }
         highlight={unassigned ? "warning" : "ok"}
       />
-      <SummaryItem
-        label="Reste à dépenser"
-        value={money(s.leftToSpend)}
-        hint="Enveloppes variables"
-      />
+      <SummaryItem label="Reste à dépenser" value={money(s.leftToSpend)} hint="Postes variables" />
       <SummaryItem
         label="Hors budget"
         value={money(s.unbudgeted)}
-        hint="Dépenses sans enveloppe"
+        hint="Dépenses sans poste"
         highlight={s.unbudgeted > 0n ? "warning" : undefined}
       />
     </section>
@@ -347,7 +344,8 @@ function BudgetLineRow({
   onDelete: () => void;
 }) {
   // Revenus et épargne : dépasser l'objectif est positif, la barre reste verte.
-  const positiveGoal = line.group === "income" || line.group === "savings";
+  const positiveGoal =
+    line.group === "income" || line.group === "savings" || line.group === "envelope";
   const tone = positiveGoal ? "ok" : line.status;
   const iconBtn =
     "grid size-11 place-items-center rounded-md text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary md:size-8";
@@ -362,11 +360,13 @@ function BudgetLineRow({
         <div className="min-w-0">
           <p className="truncate font-medium">{line.name}</p>
           <p className="truncate text-xs text-fg-muted">
-            {line.categoryName && line.categoryName !== line.name
-              ? line.categoryName
-              : line.categoryName
-                ? "Catégorie suivie"
-                : "Sans catégorie"}
+            {line.projectId
+              ? "Versement dans l'enveloppe"
+              : line.categoryName && line.categoryName !== line.name
+                ? line.categoryName
+                : line.categoryName
+                  ? "Catégorie suivie"
+                  : "Sans catégorie"}
             {line.rollover !== "none" ? " · report activé" : ""}
           </p>
         </div>
@@ -449,7 +449,16 @@ function LineForm({
   const toast = useToast();
   const invalidate = useInvalidateFinance();
   const [name, setName] = useState(line?.name ?? "");
-  const [categoryId, setCategoryId] = useState(line?.categoryId ?? "");
+  /** Catégorie suivie, ou `env:<id>` pour un versement dans une enveloppe. */
+  const [categoryId, setCategoryId] = useState(
+    line?.projectId ? `env:${line.projectId}` : (line?.categoryId ?? ""),
+  );
+  const envelopesQuery = useQuery(trpc.project.list.queryOptions({ includeArchived: true }));
+  // Enveloppes disponibles, plus celle déjà alimentée par la ligne même si elle est archivée.
+  const envelopes = (envelopesQuery.data ?? []).filter(
+    (p) => p.kind === "envelope" && (p.status !== "archived" || p.id === line?.projectId),
+  );
+  const envelopeId = categoryId.startsWith("env:") ? categoryId.slice(4) : null;
   const [planned, setPlanned] = useState(line ? moneyInputValue(line.planned) : "");
   const [rollover, setRollover] = useState<string>(line?.rollover ?? "none");
   const [color, setColor] = useState(line?.color ?? "#4f46e5");
@@ -475,9 +484,10 @@ function LineForm({
       id: line?.id,
       month,
       name,
-      categoryId: categoryId || null,
+      categoryId: envelopeId ? null : categoryId || null,
+      projectId: envelopeId,
       planned,
-      rollover,
+      rollover: envelopeId ? "none" : rollover,
       color,
       note: note.trim() || null,
     });
@@ -494,18 +504,23 @@ function LineForm({
         onChange={(e) => {
           setCategoryId(e.target.value);
           const cat = categories.find((c) => c.id === e.target.value);
+          const env = envelopes.find((p) => `env:${p.id}` === e.target.value);
           if (cat && !name.trim()) setName(cat.name);
+          if (env && !name.trim()) setName(env.name);
           if (cat?.color && !line) setColor(cat.color);
+          if (env?.color && !line) setColor(env.color);
         }}
         options={[
           { value: "", label: "Aucune (ligne libre)" },
           ...expense.map((o) => ({ ...o, label: `Dépense · ${o.label.trim()}` })),
           ...income.map((o) => ({ ...o, label: `Revenu · ${o.label.trim()}` })),
+          ...envelopes.map((p) => ({ value: `env:${p.id}`, label: `Enveloppe · ${p.name}` })),
         ]}
       />
       <p className="-mt-2 text-xs text-fg-muted">
-        La ligne suit la catégorie et ses sous-catégories. Son groupe (charges fixes, variables,
-        épargne, revenus) vient de la catégorie.
+        {envelopeId
+          ? "Le montant est mis de côté dans l'enveloppe ce mois-ci. Les dépenses payées depuis l'enveloppe ne feront pas baisser le budget du mois."
+          : "La ligne suit la catégorie et ses sous-catégories. Son groupe (charges fixes, variables, épargne, revenus) vient de la catégorie. Choisis une enveloppe pour y verser de l'argent."}
       </p>
       <TextField
         label="Nom"
@@ -515,7 +530,7 @@ function LineForm({
         required
       />
       <TextField
-        label="Montant prévu (€)"
+        label={envelopeId ? "Montant versé (€)" : "Montant prévu (€)"}
         inputMode="decimal"
         placeholder="0,00"
         value={planned}
@@ -523,12 +538,14 @@ function LineForm({
         error={errors.planned}
         required
       />
-      <SelectField
-        label="Report du reliquat sur le mois suivant"
-        value={rollover}
-        onChange={(e) => setRollover(e.target.value)}
-        options={ROLLOVER_OPTIONS}
-      />
+      {envelopeId ? null : (
+        <SelectField
+          label="Report du reliquat sur le mois suivant"
+          value={rollover}
+          onChange={(e) => setRollover(e.target.value)}
+          options={ROLLOVER_OPTIONS}
+        />
+      )}
       <TextField
         label="Couleur"
         type="color"
