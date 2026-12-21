@@ -18,14 +18,14 @@
     "purge": "tsx --env-file-if-exists=../../.env src/purge.ts"
   },
   "dependencies": {
-    "@better-auth/expo": "1.7.30",
+    "@better-auth/expo": "1.7.31",
     "@hono/node-server": "2.1.13",
     "@hono/trpc-server": "0.4.2",
     "@krab/db": "workspace:*",
     "@krab/domain": "workspace:*",
     "@krab/validation": "workspace:*",
-    "@trpc/server": "11.36.17",
-    "better-auth": "1.7.30",
+    "@trpc/server": "11.37.2",
+    "better-auth": "1.7.31",
     "hono": "5.0.3",
     "superjson": "2.2.7",
     "zod": "4.6.7",
