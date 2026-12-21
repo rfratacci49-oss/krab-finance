@@ -453,8 +453,11 @@ function LineForm({
   const [categoryId, setCategoryId] = useState(
     line?.projectId ? `env:${line.projectId}` : (line?.categoryId ?? ""),
   );
-  const envelopesQuery = useQuery(trpc.project.list.queryOptions({ includeArchived: false }));
-  const envelopes = (envelopesQuery.data ?? []).filter((p) => p.kind === "envelope");
+  const envelopesQuery = useQuery(trpc.project.list.queryOptions({ includeArchived: true }));
+  // Enveloppes disponibles, plus celle déjà alimentée par la ligne même si elle est archivée.
+  const envelopes = (envelopesQuery.data ?? []).filter(
+    (p) => p.kind === "envelope" && (p.status !== "archived" || p.id === line?.projectId),
+  );
   const envelopeId = categoryId.startsWith("env:") ? categoryId.slice(4) : null;
   const [planned, setPlanned] = useState(line ? moneyInputValue(line.planned) : "");
   const [rollover, setRollover] = useState<string>(line?.rollover ?? "none");
