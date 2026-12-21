@@ -964,4 +964,49 @@ suite("scénario financier", () => {
       expect((await u.api.project.get({ id: u.projectId })).target).toBe(8000n);
     });
   });
+
+  describe("projets et enveloppes", () => {
+    it("un projet par défaut ; une enveloppe n'a jamais de date de fin", async () => {
+      const u = await newUser();
+      const projet = await u.api.project.create({
+        name: "Vacances d'été",
+        startDate: "2026-07-01",
+        endDate: "2026-07-31",
+      });
+      expect(projet.kind).toBe("project");
+
+      await expect(
+        u.api.project.create({
+          kind: "envelope",
+          name: "Cadeaux",
+          startDate: "2026-01-01",
+          endDate: "2026-12-31",
+        }),
+      ).rejects.toThrow(/pas de date de fin/);
+      const cadeaux = await u.api.project.create({
+        kind: "envelope",
+        name: "Cadeaux",
+        startDate: "2026-01-01",
+        status: "active",
+        expenses: [{ name: "Anniversaires", amount: "200" }],
+      });
+      expect(cadeaux).toMatchObject({ kind: "envelope", endDate: null });
+      await expect(u.api.project.update({ id: cadeaux.id, endDate: "2026-12-31" })).rejects.toThrow(
+        /pas de date de fin/,
+      );
+
+      // Même calcul que pour un projet : réserve = Σ montants réservés.
+      const listed = await u.api.project.list();
+      expect(listed.map((p) => [p.name, p.kind, p.target])).toEqual([
+        ["Cadeaux", "envelope", 20000n],
+        ["Vacances d'été", "project", 0n],
+      ]);
+
+      // Passer un projet en enveloppe efface sa date de fin ; l'inverse la laisse vide.
+      const converted = await u.api.project.update({ id: projet.id, kind: "envelope" });
+      expect(converted).toMatchObject({ kind: "envelope", endDate: null });
+      const back = await u.api.project.update({ id: projet.id, kind: "project" });
+      expect(back).toMatchObject({ kind: "project", endDate: null });
+    });
+  });
 });

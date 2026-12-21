@@ -5,6 +5,7 @@ import { Button, SegmentedControl, SelectField, TextField, useToast } from "@kra
 import { ACCOUNT_TYPE_LABELS, goalCreateInput } from "@krab/validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { projectLabel } from "@/components/project-progress";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { moneyInputValue, todayIso } from "@/lib/format";
 import type { Goal } from "@/lib/types";
@@ -176,12 +177,12 @@ export function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) 
       )}
 
       <SelectField
-        label="Projet financé (facultatif)"
+        label="Projet ou enveloppe financé (facultatif)"
         value={projectId}
         onChange={(e) => setProjectId(e.target.value)}
         options={[
           { value: "", label: "Aucun" },
-          ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+          ...(projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })),
           ...(goal?.projectId &&
           goal.projectName &&
           !projects.data?.some((p) => p.id === goal.projectId)

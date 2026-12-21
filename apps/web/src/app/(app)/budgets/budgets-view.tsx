@@ -97,7 +97,7 @@ export function BudgetsView() {
     <>
       <PageHeader
         title="Budgets"
-        description="Prépare et suis ton budget mensuel, enveloppe par enveloppe."
+        description="Prépare et suis ton budget mensuel, poste par poste."
         action={<MonthSwitcher month={month} onChange={setMonth} />}
       />
 
@@ -116,7 +116,7 @@ export function BudgetsView() {
         <>
           <EmptyState
             title={`Pas encore de budget pour ${formatMonth(month).toLowerCase()}`}
-            description="Reprends les enveloppes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
+            description="Reprends les postes du mois précédent (montants et catégories, pas les dépenses) ou pars d'une page blanche."
             action={
               <div className="flex flex-col items-center gap-3">
                 <div className="flex flex-wrap justify-center gap-2">
@@ -153,7 +153,7 @@ export function BudgetsView() {
           <Summary budget={budget.data} onEditIncome={() => setIncomeOpen(true)} />
           <UpcomingOccurrences month={month} className="mt-6" />
           <div className="mt-8 mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Enveloppes</h2>
+            <h2 className="text-base font-semibold">Postes du budget</h2>
             <Button onClick={() => setEditing("new")}>
               <Plus className="size-4" aria-hidden /> Ajouter une ligne
             </Button>
@@ -161,7 +161,7 @@ export function BudgetsView() {
           {budget.data.lines.length === 0 ? (
             <EmptyState
               title="Aucune ligne de budget"
-              description="Ajoute tes revenus, charges fixes, enveloppes de dépenses et objectifs d'épargne."
+              description="Ajoute tes revenus, charges fixes, postes de dépenses et objectifs d'épargne."
             />
           ) : (
             <div className="flex flex-col gap-6">
@@ -320,15 +320,11 @@ function Summary({ budget, onEditIncome }: { budget: Budget; onEditIncome: () =>
         }
         highlight={unassigned ? "warning" : "ok"}
       />
-      <SummaryItem
-        label="Reste à dépenser"
-        value={money(s.leftToSpend)}
-        hint="Enveloppes variables"
-      />
+      <SummaryItem label="Reste à dépenser" value={money(s.leftToSpend)} hint="Postes variables" />
       <SummaryItem
         label="Hors budget"
         value={money(s.unbudgeted)}
-        hint="Dépenses sans enveloppe"
+        hint="Dépenses sans poste"
         highlight={s.unbudgeted > 0n ? "warning" : undefined}
       />
     </section>

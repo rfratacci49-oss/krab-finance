@@ -100,16 +100,16 @@ Menu **Budgets**. Tu choisis le mois avec les flèches.
 
 Chaque ligne suit une catégorie (et ses sous-catégories). Son groupe vient de la catégorie :
 
-| Groupe                                  | Exemples                            | Colonne « consommé » |
-| --------------------------------------- | ----------------------------------- | -------------------- |
-| **Revenus**                             | Salaire, Aides                      | Reçu                 |
-| **Charges fixes**                       | Logement, Transport, Abonnements    | Payé                 |
-| **Dépenses variables** (tes enveloppes) | Courses, Sorties, Cadeaux, Vacances | Dépensé              |
-| **Épargne**                             | Épargne                             | Épargné              |
+| Groupe                              | Exemples                            | Colonne « consommé » |
+| ----------------------------------- | ----------------------------------- | -------------------- |
+| **Revenus**                         | Salaire, Aides                      | Reçu                 |
+| **Charges fixes**                   | Logement, Transport, Abonnements    | Payé                 |
+| **Dépenses variables** (tes postes) | Courses, Sorties, Cadeaux, Vacances | Dépensé              |
+| **Épargne**                         | Épargne                             | Épargné              |
 
 La ligne **Épargne** se remplit toute seule avec tes **transferts vers tes livrets** : pas besoin de la saisir à la main.
 
-Les enveloppes changent de couleur : orange à **80 %**, rouge « **Dépassé** » au-delà de 100 %.
+Les postes changent de couleur : orange à **80 %**, rouge « **Dépassé** » au-delà de 100 %.
 
 ### Le récapitulatif en haut de page
 
@@ -117,7 +117,7 @@ Les enveloppes changent de couleur : orange à **80 %**, rouge « **Dépassé** 
 - **Charges fixes** : total prévu des charges fixes.
 - **Reste à vivre** = revenus prévus − charges fixes.
 - **Reste à affecter** : ce qui n'a pas encore de rôle. L'objectif est **0 €** (chaque euro a une mission).
-- **Reste à dépenser** : ce qu'il reste dans tes enveloppes de dépenses variables.
+- **Reste à dépenser** : ce qu'il reste dans tes postes de dépenses variables.
 - **Hors budget** : dépenses dans des catégories qui n'ont pas de ligne ce mois-ci.
 
 ### Le report du reliquat
@@ -178,28 +178,38 @@ Dans l'espace client de ta banque, exporte le relevé au format **CSV**. Puis pa
 
 Tu peux réimporter un relevé qui chevauche le précédent sans risque : rien n'est compté deux fois. Les IBAN et numéros de carte présents dans les libellés sont masqués.
 
-## 7. Les budgets projets
+## 7. Les projets et les enveloppes
 
-Pour une dépense ponctuelle : vacances, déménagement, travaux.
+Le même onglet, **Projets et enveloppes**, range deux choses différentes :
 
-**Projets** → **Nouveau projet** : nom, budget cible, dates de début et de fin, statut (À venir, En cours, Terminé, Archivé), catégories de projet facultatives (ex. Transport, Logement, Activités).
+|            | **Projet**                            | **Enveloppe**                                  |
+| ---------- | ------------------------------------- | ---------------------------------------------- |
+| C'est quoi | Une dépense pour **un moment précis** | Une **réserve** à utiliser **n'importe quand** |
+| Exemples   | Déménagement, vacances d'été, travaux | Cadeaux, imprévus voiture, santé               |
+| Dates      | Début, fin facultative                | Aucune                                         |
+| Statut     | À venir, En cours, Terminé, Archivé   | Disponible ou Archivée                         |
+| Montants   | Dépenses prévues (Canapé 80 €…)       | Montants réservés (Anniversaires 200 €…)       |
 
-Pour alimenter le projet, choisis-le dans le champ **Projet** quand tu saisis une dépense, ou utilise **Ajouter une dépense** depuis la page du projet. Tu vois le dépensé, le restant et l'avancement.
+**Nouveau projet** ou **Nouvelle enveloppe** : nom, puis la liste de ce que tu prévois ; le total en est la somme. Sur la fiche, le champ **Type** permet de transformer un projet en enveloppe (sa date de fin disparaît) ou l'inverse.
 
-Une dépense affectée à un projet compte **dans le projet et dans l'enveloppe de sa catégorie**, mais **une seule fois** dans tes dépenses globales.
+Pour l'alimenter, choisis-le dans le champ **Projet ou enveloppe** quand tu saisis une dépense, ou utilise **Ajouter une dépense** depuis sa fiche. Tu vois le dépensé (ou utilisé), le restant et l'avancement.
+
+Une dépense affectée à un projet ou une enveloppe compte **dedans et dans le poste de sa catégorie au budget du mois**, mais **une seule fois** dans tes dépenses globales.
+
+> Dans le budget du mois, les lignes s'appellent des **postes** (Courses, Sorties…) : le mot « enveloppe » est réservé aux réserves de cet onglet.
 
 ### L'option « hors budget mensuel »
 
-Case **Compte dans le budget mensuel** : décoche-la pour un projet financé par ton épargne (ex. achat d'une voiture). Ses dépenses comptent alors dans le projet et dans tes statistiques, mais **ne consomment pas tes enveloppes du mois**.
+Case **Compte dans le budget mensuel** : décoche-la pour un projet ou une enveloppe financé par ton épargne (ex. achat d'une voiture). Ses dépenses comptent alors dans le projet et dans tes statistiques, mais **ne consomment pas tes postes du mois**.
 
 ## 8. Tableau de bord et graphiques
 
 La page d'accueil du Web te donne :
 
 - **Patrimoine total** (tous comptes), **Revenus du mois**, **Dépenses du mois** (remboursements déduits), **Capacité d'épargne** (avec l'épargne transférée) ;
-- **Budget du mois** : % des enveloppes consommé et alertes de dépassement ;
+- **Budget du mois** : % des postes consommé et alertes de dépassement ;
 - **Dépenses par catégorie** ;
-- **Prévu et réel par enveloppe** ;
+- **Prévu et réel par poste** ;
 - **Revenus, dépenses et épargne sur 12 mois** ;
 - **Évolution du patrimoine** et **Soldes par compte**.
 

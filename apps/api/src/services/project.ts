@@ -1,5 +1,6 @@
 /**
- * Projets (budgets éphémères). Pas de budget fixe : le budget d'un projet est la somme de ses
+ * Projets et enveloppes (budgets hors mois). Un projet vise un moment précis ; une enveloppe est
+ * une réserve sans date de fin, utilisable n'importe quand. Le calcul est le même pour les deux. Pas de budget fixe : le budget d'un projet est la somme de ses
  * dépenses prévues (table `project_category`) ; le dépensé est calculé à partir des ventilations
  * affectées au projet, rattachées ou non à une dépense prévue.
  */
@@ -160,8 +161,17 @@ export async function updateProject(
 ) {
   const { id, ...values } = input;
   const current = await findProject(db, userId, id);
+  const kind = values.kind ?? current.kind;
   const start = values.startDate ?? current.startDate;
-  const end = values.endDate === undefined ? current.endDate : values.endDate;
+  let end = values.endDate === undefined ? current.endDate : values.endDate;
+  if (kind === "envelope") {
+    if (values.endDate) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Une enveloppe n'a pas de date de fin" });
+    }
+    // Une enveloppe est une réserve sans échéance : la date de fin d'un ancien projet tombe.
+    end = null;
+    values.endDate = null;
+  }
   if (end && end < start) {
     throw new TRPCError({
       code: "BAD_REQUEST",

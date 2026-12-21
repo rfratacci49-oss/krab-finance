@@ -68,12 +68,14 @@ export function PlannedExpenses({
     add.mutate(parsed.data);
   }
 
+  const isEnvelope = project.kind === "envelope";
   return (
     <Card className="flex flex-col gap-4">
       {project.expenses.length === 0 ? (
         <p className="text-sm text-fg-muted">
-          Aucune dépense prévue pour l&apos;instant. Ajoute ce que tu comptes acheter : le budget du
-          projet en sera la somme.
+          {isEnvelope
+            ? "Aucun montant réservé pour l'instant. Ajoute ce que tu mets de côté : la réserve en sera la somme."
+            : "Aucune dépense prévue pour l'instant. Ajoute ce que tu comptes acheter : le budget du projet en sera la somme."}
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
@@ -85,12 +87,12 @@ export function PlannedExpenses({
                 <div className="min-w-40 flex-1">
                   <p className="truncate text-sm font-medium">{e.name}</p>
                   <p className="text-xs text-fg-muted tabular-nums">
-                    Prévu {money(e.planned)}
+                    {isEnvelope ? "Réservé" : "Prévu"} {money(e.planned)}
                     {e.spent !== 0n ? (
                       <>
                         {" · "}
                         <span className={cn(e.remaining < 0n && "font-medium text-expense")}>
-                          payé {money(e.spent)}
+                          {isEnvelope ? "utilisé" : "payé"} {money(e.spent)}
                         </span>
                       </>
                     ) : null}
@@ -98,10 +100,10 @@ export function PlannedExpenses({
                 </div>
                 {e.spent !== 0n ? (
                   <Badge tone={e.remaining < 0n ? "expense" : "income"}>
-                    {e.remaining < 0n ? "Dépassé" : "Payé"}
+                    {e.remaining < 0n ? "Dépassé" : isEnvelope ? "Utilisé" : "Payé"}
                   </Badge>
                 ) : (
-                  <Badge>À payer</Badge>
+                  <Badge>{isEnvelope ? "Disponible" : "À payer"}</Badge>
                 )}
                 <div className="flex items-center gap-0.5">
                   <Button
@@ -140,7 +142,9 @@ export function PlannedExpenses({
       )}
       {project.unplannedSpent !== 0n ? (
         <p className="flex justify-between gap-2 text-sm text-fg-muted">
-          <span>Achats hors dépenses prévues</span>
+          <span>
+            {isEnvelope ? "Dépenses hors montants réservés" : "Achats hors dépenses prévues"}
+          </span>
           <span className="font-medium tabular-nums text-fg">{money(project.unplannedSpent)}</span>
         </p>
       ) : null}
@@ -148,14 +152,14 @@ export function PlannedExpenses({
         onSubmit={onAdd}
         className="flex flex-col gap-2 border-t border-border pt-4"
         noValidate
-        aria-label="Nouvelle dépense prévue"
+        aria-label={isEnvelope ? "Nouveau montant réservé" : "Nouvelle dépense prévue"}
       >
         <div className="flex flex-wrap gap-2">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ex. Canapé"
-            aria-label="Nom de la dépense prévue"
+            placeholder={isEnvelope ? "Ex. Anniversaires" : "Ex. Canapé"}
+            aria-label={isEnvelope ? "Nom du montant réservé" : "Nom de la dépense prévue"}
             aria-invalid={errors.name ? true : undefined}
             maxLength={60}
             className={cn(input, "flex-1 basis-40")}
@@ -165,7 +169,7 @@ export function PlannedExpenses({
             onChange={(e) => setAmount(e.target.value)}
             inputMode="decimal"
             placeholder="0,00 €"
-            aria-label="Montant prévu (€)"
+            aria-label={isEnvelope ? "Montant réservé (€)" : "Montant prévu (€)"}
             aria-invalid={errors.amount ? true : undefined}
             className={cn(input, "w-28 text-right tabular-nums")}
           />

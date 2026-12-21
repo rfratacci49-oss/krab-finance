@@ -15,6 +15,7 @@ import { transactionCreateInput, transactionUpdateInput } from "@krab/validation
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Split, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { projectLabel } from "@/components/project-progress";
 import { categoryOptions } from "@/lib/categories";
 import { errorCode, errorMessage, fieldErrors } from "@/lib/errors";
 import { formatDate, money, moneyInputValue, todayIso } from "@/lib/format";
@@ -165,8 +166,8 @@ function TransactionFormFields({
     [categories, kind],
   );
   const projectOptions = [
-    { value: "", label: "Aucun projet" },
-    ...projects.map((p) => ({ value: p.id, label: p.name })),
+    { value: "", label: "Aucun projet ni enveloppe" },
+    ...projects.map((p) => ({ value: p.id, label: projectLabel(p) })),
   ];
 
   const paymentMethods = useQuery(trpc.paymentMethod.list.queryOptions());
@@ -430,7 +431,7 @@ function TransactionFormFields({
                 </Button>
               </div>
               <SelectField
-                label="Projet"
+                label="Projet ou enveloppe"
                 className="sm:col-span-2"
                 value={l.projectId}
                 onChange={(e) =>
@@ -487,7 +488,7 @@ function TransactionFormFields({
             options={catOptions}
           />
           <SelectField
-            label="Projet (facultatif)"
+            label="Projet ou enveloppe (facultatif)"
             value={projectId}
             onChange={(e) => {
               setProjectId(e.target.value);

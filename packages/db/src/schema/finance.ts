@@ -62,6 +62,8 @@ export const projectStatus = pgEnum("project_status", [
   "completed",
   "archived",
 ]);
+/** `project` : moment précis (daté) ; `envelope` : réserve sans date, utilisable n'importe quand. */
+export const projectKind = pgEnum("project_kind", ["project", "envelope"]);
 
 // ── Banques, comptes, moyens de paiement ────────────────────────────────────
 export const institution = pgTable("institution", {
@@ -145,8 +147,10 @@ export const category = pgTable(
   (t) => [index().on(t.userId)],
 );
 
-// ── Projets (budgets éphémères) ─────────────────────────────────────────────
+// ── Projets et enveloppes (budgets hors mois) ───────────────────────────────
 /**
+ * Deux genres partagent la table : le projet, destiné à un moment précis (dates de début et de
+ * fin), et l'enveloppe, réserve à utiliser n'importe quand (jamais de date de fin).
  * Pas de budget fixe : le budget d'un projet est la somme de ses dépenses prévues
  * (`project_category.planned`), calculée à la lecture (apps/api/src/services/project.ts).
  */
@@ -155,13 +159,14 @@ export const project = pgTable(
   {
     id: id(),
     userId: owner(),
+    kind: projectKind().notNull().default("project"),
     name: text().notNull(),
     description: text(),
     currency: currency(),
     startDate: date({ mode: "string" }).notNull(),
     endDate: date({ mode: "string" }),
     status: projectStatus().notNull().default("planned"),
-    /** R19 : si faux, les dépenses du projet ne consomment pas les enveloppes mensuelles. */
+    /** R19 : si faux, les dépenses du projet ne consomment pas les postes du budget mensuel. */
     countsInMonthlyBudget: boolean().notNull().default(true),
     linkedAccountId: uuid().references(() => account.id, { onDelete: "set null" }),
     color: text(),
@@ -171,6 +176,7 @@ export const project = pgTable(
   (t) => [
     index().on(t.userId),
     check("project_dates_check", sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`),
+    check("project_envelope_no_end", sql`${t.kind} = 'project' OR ${t.endDate} IS NULL`),
   ],
 );
 

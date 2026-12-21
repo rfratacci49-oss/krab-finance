@@ -6,6 +6,12 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Projets et enveloppes, dans le même onglet :
+  - un **projet** vise un moment précis (dates, statut À venir / En cours / Terminé) ; une **enveloppe** est une réserve à utiliser n'importe quand (pas de dates, Disponible ou Archivée) ;
+  - deux sections et deux boutons (« Nouveau projet », « Nouvelle enveloppe »), formulaire et fiche adaptés, champ Type pour passer de l'un à l'autre ;
+  - les listes de choix (saisie, filtres, objectifs) signalent les enveloppes ;
+  - les lignes du budget mensuel s'appellent désormais des **postes**, pour que « enveloppe » n'ait qu'un sens ;
+  - migration `0010_project_kind`.
 - Projets — dépenses prévues et suppression :
   - plus de budget fixe : on liste les dépenses prévues (ex. canapé 80 €, four 250 €), le budget du projet en est la somme ;
   - chaque dépense prévue montre ce qui a été payé (« À payer », « Payé », « Dépassé ») ; bouton pour enregistrer l'achat pré-rempli ;

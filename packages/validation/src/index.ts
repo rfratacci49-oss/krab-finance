@@ -227,7 +227,17 @@ export const budgetLineInput = z.object({
 });
 export const monthInput = z.object({ month: monthKey });
 
-// ── Projets ──────────────────────────────────────────────────────────────────
+// ── Projets et enveloppes ────────────────────────────────────────────────────
+/**
+ * Projet : destiné à un moment précis (déménagement, vacances d'été…), daté.
+ * Enveloppe : réserve à utiliser n'importe quand (cadeaux, imprévus voiture…), sans date de fin.
+ */
+export const PROJECT_KINDS = ["project", "envelope"] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+export const PROJECT_KIND_LABELS: Record<ProjectKind, string> = {
+  project: "Projet",
+  envelope: "Enveloppe",
+};
 export const PROJECT_STATUSES = ["planned", "active", "completed", "archived"] as const;
 export const PROJECT_STATUS_LABELS: Record<(typeof PROJECT_STATUSES)[number], string> = {
   planned: "À venir",
@@ -247,6 +257,7 @@ export const plannedExpenseInput = z.object({
 });
 export const projectCreateInput = z
   .object({
+    kind: z.enum(PROJECT_KINDS).default("project"),
     name: z.string().trim().min(1, "Le nom est requis").max(80),
     description: z.string().max(1000).nullish(),
     startDate: isoDate,
@@ -259,9 +270,15 @@ export const projectCreateInput = z
   .refine((p) => !p.endDate || p.endDate >= p.startDate, {
     message: "La date de fin doit suivre la date de début",
     path: ["endDate"],
+  })
+  .refine((p) => p.kind === "project" || !p.endDate, {
+    message: "Une enveloppe n'a pas de date de fin",
+    path: ["endDate"],
   });
 export const projectUpdateInput = z.object({
   id: z.uuid(),
+  /** Passer en enveloppe efface la date de fin. */
+  kind: z.enum(PROJECT_KINDS).optional(),
   name: z.string().trim().min(1).max(80).optional(),
   description: z.string().max(1000).nullish(),
   startDate: isoDate.optional(),

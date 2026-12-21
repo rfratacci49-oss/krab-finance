@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { addTransaction, createAccount, eur, goTo, signUp } from "./helpers";
 
-/** Ligne d'enveloppe identifiée par son nom. */
+/** Ligne de poste identifiée par son nom. */
 function budgetLine(page: Page, name: string): Locator {
   return page
     .getByRole("listitem")
@@ -72,7 +72,7 @@ test("budget du mois : lignes, consommé, restant, dépassement et reprise sur l
   // Reste à affecter : 2 100,00 − 750,50 − 300,00 = 1 049,50 (objectif 0 €).
   await expect(summaryValue(page, "Reste à affecter")).toHaveText(eur("1 049,50"));
 
-  // Une dépense met à jour le consommé et le restant de l'enveloppe.
+  // Une dépense met à jour le consommé et le restant du poste.
   await addTransaction(page, { amount: "120,45", label: "Supermarché", category: "Courses" });
   await goTo(page, "Budgets");
   await expect(courses).toContainText(`Dépensé ${eur("120,45")} / ${eur("300,00")}`);

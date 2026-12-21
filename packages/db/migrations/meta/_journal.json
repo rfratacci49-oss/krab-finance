@@ -71,6 +71,13 @@
       "when": 1797633393993,
       "tag": "0009_project_drop_target",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797841336528,
+      "tag": "0010_project_kind",
+      "breakpoints": true
     }
   ]
 }

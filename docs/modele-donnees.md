@@ -130,11 +130,12 @@ Une transaction simple a **une seule** ventilation (créée automatiquement, inv
 
 **Consommé** (calculé) = Σ ventilations de la catégorie sur le mois, nettes des remboursements. **Restant** = prévu + report − consommé. **% consommé** = consommé / prévu.
 
-### `project` — budget éphémère
+### `project` — projet ou enveloppe
 
-`id`, `user_id`, `name`, `description`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `count_in_monthly_budget`, `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif), `deleted_at?`.
+`id`, `user_id`, `kind` (`project` : moment précis, daté ; `envelope` : réserve utilisable n'importe quand, **jamais** de `end_date` — contrainte `project_envelope_no_end`), `name`, `description`, `start_date`, `end_date?`, `status` (`planned`, `active`, `completed`, `archived`), `count_in_monthly_budget`, `color`, `icon`, `linked_account_id?` (compte d'épargne dédié, facultatif), `deleted_at?`.
 Pas de budget fixe : **budget (total prévu)** = Σ `planned` des dépenses prévues non supprimées, calculé à la lecture. **Dépensé** = Σ ventilations avec `project_id` ; **restant** = prévu − dépensé ; **avancement** = dépensé / prévu.
 **Suppression** (logique) : les ventilations du projet sont détachées (`project_id` et `project_category_id` à null) et restent dans soldes, budgets et statistiques ; les objectifs d'épargne liés sont détachés ; les dépenses prévues sont supprimées logiquement.
+Migration `0010_project_kind` : ajout de `kind` (les projets existants restent `project`).
 Migrations `0008_project_planned_expenses_data` (la part d'un ancien `target` non couverte par des dépenses prévues devient une dépense prévue « Budget global ») et `0009_project_drop_target` (suppression de `target`).
 
 ### `project_category` — dépense prévue

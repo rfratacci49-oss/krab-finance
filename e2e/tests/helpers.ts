@@ -37,7 +37,7 @@ export async function signUp(page: Page, firstName = "Krab") {
 /** Navigation par le menu principal. */
 export async function goTo(
   page: Page,
-  section: "Tableau de bord" | "Transactions" | "Budgets" | "Projets" | "Comptes",
+  section: "Tableau de bord" | "Transactions" | "Budgets" | "Projets et enveloppes" | "Comptes",
 ) {
   await page.getByRole("link", { name: section, exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: section })).toBeVisible();
