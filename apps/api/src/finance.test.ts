@@ -990,7 +990,15 @@ suite("scénario financier", () => {
         status: "active",
         expenses: [{ name: "Anniversaires", amount: "200" }],
       });
-      expect(cadeaux).toMatchObject({ kind: "envelope", endDate: null });
+      expect(cadeaux).toMatchObject({ kind: "envelope", endDate: null, status: "active" });
+      // Sans statut, une enveloppe est disponible d'emblée (jamais « à venir »).
+      const sante = await u.api.project.create({
+        kind: "envelope",
+        name: "Santé",
+        startDate: "2026-01-01",
+      });
+      expect(sante.status).toBe("active");
+      await u.api.project.delete({ id: sante.id });
       await expect(u.api.project.update({ id: cadeaux.id, endDate: "2026-12-31" })).rejects.toThrow(
         /pas de date de fin/,
       );
@@ -1004,7 +1012,7 @@ suite("scénario financier", () => {
 
       // Passer un projet en enveloppe efface sa date de fin ; l'inverse la laisse vide.
       const converted = await u.api.project.update({ id: projet.id, kind: "envelope" });
-      expect(converted).toMatchObject({ kind: "envelope", endDate: null });
+      expect(converted).toMatchObject({ kind: "envelope", endDate: null, status: "active" });
       const back = await u.api.project.update({ id: projet.id, kind: "project" });
       expect(back).toMatchObject({ kind: "project", endDate: null });
     });

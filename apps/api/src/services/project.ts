@@ -79,6 +79,11 @@ async function findProject(db: Db, userId: string, id: string) {
   return p;
 }
 
+/** Une enveloppe est disponible (`active`) ou archivée : les autres statuts n'ont pas de sens. */
+function envelopeStatus<S extends string>(status: S) {
+  return status === "archived" ? ("archived" as const) : ("active" as const);
+}
+
 export async function listProjects(db: Db, userId: string, includeArchived: boolean) {
   const conds = [eq(project.userId, userId), isNull(project.deletedAt)];
   if (!includeArchived) conds.push(ne(project.status, "archived"));
@@ -134,6 +139,8 @@ export async function createProject(
       .insert(project)
       .values({
         ...values,
+        // Une enveloppe n'a pas de cycle de vie : disponible (active) ou archivée.
+        status: values.kind === "envelope" ? envelopeStatus(values.status) : values.status,
         userId,
         description: values.description ?? null,
         endDate: values.endDate ?? null,
@@ -171,6 +178,7 @@ export async function updateProject(
     // Une enveloppe est une réserve sans échéance : la date de fin d'un ancien projet tombe.
     end = null;
     values.endDate = null;
+    values.status = envelopeStatus(values.status ?? current.status);
   }
   if (end && end < start) {
     throw new TRPCError({
