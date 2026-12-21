@@ -214,17 +214,24 @@ export const categoryRecentInput = z.object({
 });
 
 // ── Budgets mensuels ─────────────────────────────────────────────────────────
-export const budgetLineInput = z.object({
-  id: z.uuid().optional(),
-  month: monthKey,
-  name: z.string().trim().min(1, "Le nom est requis").max(80),
-  categoryId: z.uuid().nullish(),
-  accountId: z.uuid().nullish(),
-  planned: moneyInput.refine((v) => v >= 0n, "Le montant doit être positif ou nul"),
-  rollover: z.enum(["none", "carry_remaining", "carry_overspent"]).default("none"),
-  color: hexColor.nullish(),
-  note: z.string().max(500).nullish(),
-});
+export const budgetLineInput = z
+  .object({
+    id: z.uuid().optional(),
+    month: monthKey,
+    name: z.string().trim().min(1, "Le nom est requis").max(80),
+    categoryId: z.uuid().nullish(),
+    accountId: z.uuid().nullish(),
+    /** Enveloppe alimentée par cette ligne (versement du mois) ; exclusif d'une catégorie. */
+    projectId: z.uuid().nullish(),
+    planned: moneyInput.refine((v) => v >= 0n, "Le montant doit être positif ou nul"),
+    rollover: z.enum(["none", "carry_remaining", "carry_overspent"]).default("none"),
+    color: hexColor.nullish(),
+    note: z.string().max(500).nullish(),
+  })
+  .refine((l) => !(l.projectId && l.categoryId), {
+    message: "Un versement dans une enveloppe ne suit pas de catégorie",
+    path: ["categoryId"],
+  });
 export const monthInput = z.object({ month: monthKey });
 
 // ── Projets et enveloppes ────────────────────────────────────────────────────

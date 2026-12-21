@@ -207,7 +207,7 @@ function ProjectCard({ project: p }: { project: Project }) {
           {p.endDate ? ` → ${formatDate(p.endDate)}` : " · sans date de fin"}
         </p>
       )}
-      {!p.countsInMonthlyBudget ? (
+      {p.kind === "project" && !p.countsInMonthlyBudget ? (
         <p className="-mt-2 text-xs text-fg-muted">Hors budget mensuel</p>
       ) : null}
     </Card>

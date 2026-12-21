@@ -51,6 +51,7 @@
 - **R18** Une ventilation peut avoir catégorie + projet : elle compte dans le budget mensuel de sa catégorie **et** dans le projet, mais une seule fois dans les dépenses globales.
 - **R19** Option par projet : « exclure du budget mensuel » (ex. achat de voiture financé par l'épargne) — la dépense compte alors dans le projet et les statistiques globales, mais pas dans les postes du budget mensuel.
 - **R19 bis** Projet ou enveloppe : un **projet** vise un moment précis (daté, statut à venir / en cours / terminé) ; une **enveloppe** est une réserve sans date de fin, utilisable n'importe quand (disponible ou archivée). Même calcul (prévu = Σ montants prévus, dépensé, restant), même onglet. « Enveloppe » ne désigne plus les lignes du budget mensuel, appelées **postes**.
+- **R19 ter** Une ligne du budget mensuel peut **verser** un montant dans une enveloppe (sans catégorie) : il compte comme affecté et mis de côté dans le mois, et s'ajoute à la réserve de l'enveloppe. Une dépense payée depuis une enveloppe ne consomme aucun poste du budget mensuel (pas de double comptage avec le versement), mais compte une fois dans les statistiques.
 
 ### Comptes
 

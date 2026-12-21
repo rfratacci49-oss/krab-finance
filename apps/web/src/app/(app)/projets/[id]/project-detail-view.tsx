@@ -153,7 +153,11 @@ export function ProjectDetailView({ id }: { id: string }) {
                 {p.endDate ? ` → ${formatDate(p.endDate)}` : " · sans date de fin"}
               </>
             )}
-            {!p.countsInMonthlyBudget ? " · hors budget mensuel" : ""}
+            {isEnvelope
+              ? " · ses dépenses ne font pas baisser le budget du mois"
+              : !p.countsInMonthlyBudget
+                ? " · hors budget mensuel"
+                : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -204,7 +208,9 @@ export function ProjectDetailView({ id }: { id: string }) {
           value={money(p.target)}
           hint={
             isEnvelope
-              ? `${p.expenses.length} montant${p.expenses.length > 1 ? "s" : ""} réservé${p.expenses.length > 1 ? "s" : ""}`
+              ? p.contributed > 0n
+                ? `dont ${money(p.contributed)} versés par le budget du mois`
+                : `${p.expenses.length} montant${p.expenses.length > 1 ? "s" : ""} réservé${p.expenses.length > 1 ? "s" : ""}`
               : `${p.expenses.length} dépense${p.expenses.length > 1 ? "s" : ""} prévue${p.expenses.length > 1 ? "s" : ""}`
           }
         />

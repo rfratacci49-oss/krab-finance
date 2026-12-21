@@ -70,6 +70,8 @@ export interface TxInput {
   label: string;
   category?: string;
   account?: string;
+  /** Nom du projet ou de l'enveloppe, tel qu'affiché dans la liste. */
+  project?: string;
 }
 
 /** Remplit le formulaire de transaction ouvert dans `dialog` (sans le valider). */
@@ -84,6 +86,9 @@ export async function fillTransaction(dialog: Locator, tx: TxInput) {
   if (tx.account) await dialog.getByLabel("Compte").selectOption({ label: tx.account });
   if (tx.category) {
     await dialog.getByLabel("Catégorie", { exact: true }).selectOption({ label: tx.category });
+  }
+  if (tx.project) {
+    await dialog.getByLabel("Projet ou enveloppe (facultatif)").selectOption({ label: tx.project });
   }
 }
 

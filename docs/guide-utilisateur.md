@@ -196,6 +196,16 @@ Pour l'alimenter, choisis-le dans le champ **Projet ou enveloppe** quand tu sais
 
 Une dépense affectée à un projet ou une enveloppe compte **dedans et dans le poste de sa catégorie au budget du mois**, mais **une seule fois** dans tes dépenses globales.
 
+### Alimenter une enveloppe depuis le budget du mois
+
+Dans **Budgets** → **Ajouter une ligne**, choisis **Enveloppe · Cadeaux** dans « Catégorie suivie » et indique le **montant versé** (ex. 50 €). La ligne apparaît dans **Versements dans les enveloppes** :
+
+- le montant compte dans ton budget du mois (il réduit le « Reste à affecter »), et il est **mis de côté d'emblée** ;
+- la **réserve** de l'enveloppe grossit d'autant (versements des mois passés et du mois en cours ; un budget préparé pour un mois futur ne la remplit pas encore) ;
+- quand tu paies **depuis l'enveloppe** (champ **Projet ou enveloppe** de la dépense), la dépense fait baisser la réserve de l'enveloppe mais **ne fait pas baisser le budget du mois** : le poste de sa catégorie n'est pas consommé, puisque l'argent a déjà été mis de côté. Elle compte bien sûr une fois dans tes dépenses globales et ton solde.
+
+**Reprendre le mois précédent** reprend aussi les versements. Une enveloppe alimentée par le budget ne peut pas redevenir un projet ; si tu la supprimes, ses versements restent des lignes libres.
+
 > Dans le budget du mois, les lignes s'appellent des **postes** (Courses, Sorties…) : le mot « enveloppe » est réservé aux réserves de cet onglet.
 
 ### L'option « hors budget mensuel »

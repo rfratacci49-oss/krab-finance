@@ -19,7 +19,9 @@ const real = (userId: string, start: string, endExclusive: string) =>
 
 /**
  * Somme signée des ventilations par catégorie sur un mois (dépenses négatives, revenus positifs).
- * `forMonthlyBudget` exclut les dépenses des projets marqués « hors budget mensuel » (règle R19).
+ * `forMonthlyBudget` exclut les dépenses des projets marqués « hors budget mensuel » (règle R19) et
+ * celles payées depuis une enveloppe : l'argent a déjà été mis de côté par un versement du budget,
+ * la dépense ne fait donc pas baisser le budget du mois une seconde fois.
  */
 export async function sumsByCategory(
   db: Db,
@@ -33,7 +35,12 @@ export async function sumsByCategory(
     inArray(transaction.type, ["expense", "income", "refund"]),
   ];
   if (forMonthlyBudget)
-    conds.push(or(isNull(project.id), eq(project.countsInMonthlyBudget, true))!);
+    conds.push(
+      or(
+        isNull(project.id),
+        and(eq(project.kind, "project"), eq(project.countsInMonthlyBudget, true)),
+      )!,
+    );
   const rows = await db
     .select({
       categoryId: transactionSplit.categoryId,

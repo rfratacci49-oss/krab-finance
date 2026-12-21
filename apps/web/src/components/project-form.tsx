@@ -226,12 +226,20 @@ export function ProjectForm({
         ) : null}
       </fieldset>
 
-      <CheckboxField
-        label="Compte dans le budget mensuel"
-        hint={`Décoche ${isEnvelope ? "pour une enveloppe financée" : "pour un projet financé"} par l'épargne : ses dépenses ne consommeront pas les postes du budget du mois.`}
-        checked={counts}
-        onChange={(e) => setCounts(e.target.checked)}
-      />
+      {isEnvelope ? (
+        <p className="text-xs text-fg-muted">
+          Tu pourras l&apos;alimenter chaque mois depuis l&apos;onglet Budgets. Ce que tu paies
+          depuis l&apos;enveloppe ne fait pas baisser le budget du mois : l&apos;argent a déjà été
+          mis de côté.
+        </p>
+      ) : (
+        <CheckboxField
+          label="Compte dans le budget mensuel"
+          hint="Décoche pour un projet financé par l'épargne : ses dépenses ne consommeront pas les postes du budget du mois."
+          checked={counts}
+          onChange={(e) => setCounts(e.target.checked)}
+        />
+      )}
 
       {create.error ? (
         <p className="text-sm text-danger" role="alert">

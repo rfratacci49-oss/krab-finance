@@ -420,6 +420,11 @@ export const budgetLine = pgTable(
     budgetGroupId: uuid().references(() => budgetGroup.id, { onDelete: "set null" }),
     categoryId: uuid().references(() => category.id, { onDelete: "set null" }),
     accountId: uuid().references(() => account.id, { onDelete: "set null" }),
+    /**
+     * Versement du mois dans une enveloppe : le montant prévu est mis de côté (il compte dans le
+     * budget du mois) et grossit la réserve de l'enveloppe. Ligne sans catégorie.
+     */
+    projectId: uuid().references(() => project.id, { onDelete: "set null" }),
     name: text().notNull(),
     planned: money().notNull(),
     rollover: rolloverMode().notNull().default("none"),
@@ -430,7 +435,12 @@ export const budgetLine = pgTable(
   },
   (t) => [
     index().on(t.budgetPeriodId),
+    index().on(t.projectId),
     check("budget_line_planned_positive", sql`${t.planned} >= 0`),
+    check(
+      "budget_line_envelope_no_category",
+      sql`${t.projectId} IS NULL OR ${t.categoryId} IS NULL`,
+    ),
   ],
 );
 

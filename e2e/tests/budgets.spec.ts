@@ -104,3 +104,55 @@ test("budget du mois : lignes, consommé, restant, dépassement et reprise sur l
   await expect(courses.getByText("Dépassé")).toHaveCount(0);
   await expect(summaryValue(page, "Reste à vivre")).toHaveText(eur("1 349,50"));
 });
+
+test("enveloppe : alimentée par le budget, ses dépenses ne font pas baisser le budget du mois", async ({
+  page,
+}) => {
+  await signUp(page);
+  await createAccount(page, "Compte courant", "500,00");
+
+  await goTo(page, "Projets et enveloppes");
+  await page.getByRole("button", { name: "Nouvelle enveloppe" }).first().click();
+  const form = page.getByRole("dialog", { name: "Nouvelle enveloppe" });
+  await form.getByLabel("Nom", { exact: true }).fill("Cadeaux");
+  await form.getByRole("button", { name: "Créer l'enveloppe" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cadeaux" })).toBeVisible();
+
+  await goTo(page, "Budgets");
+  await page.getByRole("button", { name: "Créer un budget vide" }).click();
+  await addLine(page, "Dépense · Cadeaux", "40,00");
+  // Versement du mois dans l'enveloppe.
+  await page.getByRole("button", { name: "Ajouter une ligne" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nouvelle ligne de budget" });
+  await dialog.getByLabel("Catégorie suivie").selectOption({ label: "Enveloppe · Cadeaux" });
+  await dialog.getByLabel("Nom").fill("Versement Cadeaux");
+  await dialog.getByLabel("Montant versé (€)").fill("50,00");
+  await dialog.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const versement = budgetLine(page, "Versement Cadeaux");
+  await expect(
+    page.getByRole("region", { name: "Versements dans les enveloppes", exact: true }),
+  ).toContainText("Versement Cadeaux");
+  await expect(lineValue(versement, "Restant")).toHaveText(eur("0,00"));
+
+  // Achat payé depuis l'enveloppe : le poste Cadeaux du mois ne bouge pas.
+  await addTransaction(page, {
+    amount: "30,00",
+    label: "Livre",
+    category: "Cadeaux",
+    project: "Cadeaux (enveloppe)",
+  });
+  await goTo(page, "Budgets");
+  await expect(lineValue(budgetLine(page, "Cadeaux"), "Restant")).toHaveText(eur("40,00"));
+
+  // L'enveloppe, elle, a reçu 50 € et en a utilisé 30.
+  await goTo(page, "Projets et enveloppes");
+  await page.getByRole("link", { name: "Cadeaux" }).click();
+  const progress = page.getByRole("region", { name: "Avancement" });
+  await expect(
+    progress.getByText("Réserve", { exact: true }).locator("xpath=following-sibling::p[1]"),
+  ).toHaveText(eur("50,00"));
+  await expect(
+    progress.getByText("Restant", { exact: true }).locator("xpath=following-sibling::p[1]"),
+  ).toHaveText(eur("20,00"));
+});
