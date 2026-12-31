@@ -20,7 +20,7 @@
     "db:seed": "pnpm --filter @krab/db seed"
   },
   "devDependencies": {
-    "@types/node": "22.20.8",
+    "@types/node": "26.6.12",
     "prettier": "3.10.3",
     "turbo": "2.11.17",
     "typescript": "6.0.3"
