@@ -2,11 +2,12 @@
 
 L'API est un service Hono (`apps/api`, port 3001) qui expose :
 
-| Route         | Rôle                                                                                          |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `GET /health` | Santé du service                                                                              |
-| `/api/auth/*` | Better Auth : `sign-up/email`, `sign-in/email`, `sign-out`, `get-session`, `delete-user`…     |
-| `/trpc/*`     | Procédures tRPC typées (sérialisation superjson : les montants `bigint` circulent sans perte) |
+| Route                    | Rôle                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| `GET /health`            | Santé du service                                                                              |
+| `/api/auth/*`            | Better Auth : `sign-up/email`, `sign-in/email`, `sign-out`, `get-session`, `delete-user`…     |
+| `GET /api/widget/budget` | Budget du mois pour un widget de bureau, avec un jeton (voir « Widget de bureau »)            |
+| `/trpc/*`                | Procédures tRPC typées (sérialisation superjson : les montants `bigint` circulent sans perte) |
 
 ## Procédures tRPC
 
@@ -55,6 +56,7 @@ Toutes les procédures ci-dessous exigent une session et filtrent par utilisateu
 | `goal.create` / `update` / `reorder`                     | mutation         | Gérer un objectif ; ordre de remplissage (priorités)                                                                   |
 | `goal.archive` / `complete` / `delete`                   | mutation         | Archiver, marquer atteint (réversibles), supprimer (logique)                                                           |
 | `goal.suggestRecurring`                                  | query            | Modèle de virement mensuel à passer tel quel à `recurring.create` (ne crée rien)                                       |
+| `widgetToken.list` / `create` / `revoke`                 | query / mutation | Jetons du widget de bureau (voir « Widget de bureau »)                                                                 |
 
 ### Détails
 
@@ -196,21 +198,37 @@ Algorithme : fenêtre glissante approchée (compteur de la fenêtre courante + c
 
 **Limites connues** : stockage en mémoire du processus. Il convient à une seule instance de l'API ; avec plusieurs instances, chacune applique sa propre limite (limite effective multipliée par le nombre d'instances) et un redémarrage remet les compteurs à zéro. Derrière un proxy inverse non déclaré dans `TRUSTED_PROXIES`, tous les clients partagent l'adresse du proxy : déclarer le proxy. Pour du multi-instances : implémenter l'interface `RateLimiter` sur un stockage partagé (Redis, ou une table PostgreSQL dédiée — ce qui demanderait une migration validée par l'architecte).
 
+## Widget de bureau
+
+`GET /api/widget/budget`, en-tête `Authorization: Bearer <jeton>`. Réponse : `{ leftToSpend, planned, currency }`, montants en chaînes de centimes. `leftToSpend` et `planned` sont le reste à dépenser et le budget disponible des postes variables du mois en cours (`summary.leftToSpend` et `summary.variablePlanned` de `budget.get`) ; `null` si aucun budget n'existe ce mois-ci. Aucune écriture sur les données financières.
+
+| Statut | Corps                           | Cas                                                                             |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------- |
+| 200    | montants                        | jeton valide                                                                    |
+| 401    | `{ code: "UNAUTHORIZED" }`      | jeton absent, faux ou révoqué ; un jeton dans l'URL ou une session sont ignorés |
+| 401    | `{ code: "TOKEN_EXPIRED" }`     | jeton expiré : en créer un autre                                                |
+| 429    | `{ code: "TOO_MANY_REQUESTS" }` | plus de 30 lectures par minute, par adresse puis par jeton (`Retry-After`)      |
+
+Toutes les réponses portent `Cache-Control: no-store`. Le jeton (`kfw_` et 32 octets aléatoires) n'ouvre aucune autre route.
+
+Gestion depuis une session (page Sécurité) : `widgetToken.create` renvoie le jeton en clair une seule fois ; `widgetToken.list` montre les jetons actifs (création, expiration, dernière utilisation à 5 minutes près) ; `widgetToken.revoke({ id })` prend effet aussitôt. 5 jetons actifs au plus, 180 jours de validité.
+
 ## Données personnelles (RGPD)
 
-**Export (portabilité, art. 20)** : `account.exportData` (query, connecté) renvoie toutes les données de l'utilisateur, y compris les lignes supprimées logiquement, lues dans un instantané cohérent : `{ format: "krab-finance-export", version: 1, exportedAt, amountUnit: "cents", profile, sessions, credentials, institutions, accounts, paymentMethods, categories, projects, projectCategories, recurringRules, savingsGoals, transactions, transactionSplits, budgetGroups, budgetPeriods, budgetLines, auditLog }`. **Montants : chaînes de centimes** (`"-1234"` = -12,34 €), dates en ISO 8601 : le résultat est du JSON pur, prêt à être enregistré tel quel. Exclus (secrets) : jetons de session, empreinte du mot de passe, jetons OAuth.
+**Export (portabilité, art. 20)** : `account.exportData` (query, connecté) renvoie toutes les données de l'utilisateur, y compris les lignes supprimées logiquement, lues dans un instantané cohérent : `{ format: "krab-finance-export", version: 1, exportedAt, amountUnit: "cents", profile, sessions, credentials, institutions, accounts, paymentMethods, categories, projects, projectCategories, recurringRules, savingsGoals, transactions, transactionSplits, budgetGroups, budgetPeriods, budgetLines, auditLog, widgetTokens }`. **Montants : chaînes de centimes** (`"-1234"` = -12,34 €), dates en ISO 8601 : le résultat est du JSON pur, prêt à être enregistré tel quel. Exclus (secrets) : jetons de session, empreintes des jetons de widget, empreinte du mot de passe, jetons OAuth.
 
-**Suppression du compte (art. 17)** : `POST /api/auth/delete-user` (Better Auth, `authClient.deleteUser({ password })`), session requise, **mot de passe obligatoire** (400 sinon, 400 `INVALID_PASSWORD` s'il est faux), limité à 5 essais / 60 s. Effacement immédiat et définitif, en une seule requête SQL (`DELETE FROM "user"`) : la cascade `ON DELETE CASCADE` efface sessions, identifiants, banques, comptes, moyens de paiement, catégories, transactions et ventilations, budgets, projets, récurrences, objectifs d'épargne et journal d'audit. Les cookies de session sont expirés dans la réponse. Le client doit ensuite vider ses caches locaux (React Query, SecureStore).
+**Suppression du compte (art. 17)** : `POST /api/auth/delete-user` (Better Auth, `authClient.deleteUser({ password })`), session requise, **mot de passe obligatoire** (400 sinon, 400 `INVALID_PASSWORD` s'il est faux), limité à 5 essais / 60 s. Effacement immédiat et définitif, en une seule requête SQL (`DELETE FROM "user"`) : la cascade `ON DELETE CASCADE` efface sessions, identifiants, banques, comptes, moyens de paiement, catégories, transactions et ventilations, budgets, projets, récurrences, objectifs d'épargne, jetons de widget et journal d'audit. Les cookies de session sont expirés dans la réponse. Le client doit ensuite vider ses caches locaux (React Query, SecureStore).
 
 **Durées de conservation** :
 
-| Donnée                                                  | Conservation                                 |
-| ------------------------------------------------------- | -------------------------------------------- |
-| Données financières et profil                           | jusqu'à la suppression du compte             |
-| Sessions (dont adresse IP et user-agent)                | jusqu'à leur expiration (30 jours glissants) |
-| Jetons de vérification Better Auth                      | jusqu'à leur expiration                      |
-| Transactions et lignes de budget supprimées logiquement | 30 jours après la suppression                |
-| Journal d'audit (`audit_log`)                           | 12 mois                                      |
-| Compteurs de limitation de débit                        | mémoire du processus, 31 min au plus         |
+| Donnée                                                     | Conservation                                 |
+| ---------------------------------------------------------- | -------------------------------------------- |
+| Données financières et profil                              | jusqu'à la suppression du compte             |
+| Sessions (dont adresse IP et user-agent)                   | jusqu'à leur expiration (30 jours glissants) |
+| Jetons de vérification Better Auth                         | jusqu'à leur expiration                      |
+| Transactions et lignes de budget supprimées logiquement    | 30 jours après la suppression                |
+| Journal d'audit (`audit_log`)                              | 12 mois                                      |
+| Jetons de widget expirés ou révoqués (empreinte seulement) | 30 jours après                               |
+| Compteurs de limitation de débit                           | mémoire du processus, 31 min au plus         |
 
-**Purge** : `pnpm --filter @krab/api purge` (fonction `purgeExpiredData`, `apps/api/src/services/account-data.ts`) supprime, en une transaction SQL, les sessions et jetons de vérification expirés, le journal d'audit de plus de 12 mois, et les transactions (avec leurs ventilations) et lignes de budget supprimées logiquement depuis plus de 30 jours — sauf les échéances récurrentes ignorées encore à venir d'une règle existante (voir « Transactions récurrentes », Limites). Sans effet sur les soldes et statistiques, qui excluent déjà ces lignes. Affiche le nombre de lignes supprimées en JSON. **Aucune tâche planifiée n'est fournie** : à lancer au moins une fois par jour (cron de l'hébergeur), avec `DATABASE_URL`.
+**Purge** : `pnpm --filter @krab/api purge` (fonction `purgeExpiredData`, `apps/api/src/services/account-data.ts`) supprime, en une transaction SQL, les sessions et jetons de vérification expirés, le journal d'audit de plus de 12 mois, et les transactions (avec leurs ventilations) et lignes de budget supprimées logiquement depuis plus de 30 jours, ainsi que les jetons de widget expirés ou révoqués depuis plus de 30 jours — sauf les échéances récurrentes ignorées encore à venir d'une règle existante (voir « Transactions récurrentes », Limites). Sans effet sur les soldes et statistiques, qui excluent déjà ces lignes. Affiche le nombre de lignes supprimées en JSON. **Aucune tâche planifiée n'est fournie** : à lancer au moins une fois par jour (cron de l'hébergeur), avec `DATABASE_URL`.

@@ -3,7 +3,7 @@
  * arrivées en fin de durée de conservation. La suppression du compte (art. 17) passe par Better Auth
  * (POST /api/auth/delete-user, voir auth.ts) et la cascade ON DELETE du schéma.
  */
-import { type Database, and, eq, inArray, isNotNull, lt, schema, sql } from "@krab/db";
+import { type Database, and, eq, inArray, isNotNull, lt, or, schema, sql } from "@krab/db";
 import { todayInParis } from "./recurring";
 
 const {
@@ -25,6 +25,7 @@ const {
   budgetPeriod,
   budgetLine,
   auditLog,
+  widgetToken,
 } = schema;
 
 /** Valeur sérialisable en JSON pur : montants `bigint` → chaîne de centimes, dates → ISO 8601. */
@@ -53,7 +54,7 @@ export const EXPORT_VERSION = 1;
 
 /**
  * Toutes les données de l'utilisateur, y compris les lignes supprimées logiquement (`deletedAt`).
- * Exclus : jetons de session, empreinte du mot de passe et jetons OAuth (secrets, pas des données
+ * Exclus : jetons de session, empreintes des jetons de widget, empreinte du mot de passe et jetons OAuth (secrets, pas des données
  * de l'utilisateur au sens de la portabilité). Lecture dans un instantané cohérent.
  */
 export async function exportUserData(db: Database, userId: string, now = new Date()) {
@@ -162,6 +163,16 @@ export async function exportUserData(db: Database, userId: string, now = new Dat
         .from(auditLog)
         .where(eq(auditLog.userId, userId))
         .orderBy(auditLog.at);
+      const widgetTokens = await tx
+        .select({
+          createdAt: widgetToken.createdAt,
+          expiresAt: widgetToken.expiresAt,
+          revokedAt: widgetToken.revokedAt,
+          lastUsedAt: widgetToken.lastUsedAt,
+        })
+        .from(widgetToken)
+        .where(eq(widgetToken.userId, userId))
+        .orderBy(widgetToken.createdAt);
       return {
         profile: profile ?? null,
         sessions,
@@ -180,6 +191,7 @@ export async function exportUserData(db: Database, userId: string, now = new Dat
         budgetPeriods,
         budgetLines,
         auditLog: auditEntries,
+        widgetTokens,
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -210,11 +222,13 @@ export interface PurgeResult {
   auditLog: number;
   transactions: number;
   budgetLines: number;
+  widgetTokens: number;
 }
 
 /**
  * Purge, en une transaction SQL : sessions et jetons de vérification expirés, journal d'audit de plus
- * de 12 mois, transactions et lignes de budget supprimées logiquement depuis plus de 30 jours.
+ * de 12 mois, transactions et lignes de budget supprimées logiquement depuis plus de 30 jours,
+ * jetons de widget expirés ou révoqués depuis plus de 30 jours.
  * Sans effet sur les soldes ni les statistiques : ces lignes en sont déjà exclues.
  *
  * Exception : une échéance récurrente ignorée (supprimée logiquement) dont l'échéance est encore à
@@ -265,12 +279,23 @@ export async function purgeExpiredData(db: Database, now = new Date()): Promise<
       .delete(budgetLine)
       .where(and(isNotNull(budgetLine.deletedAt), lt(budgetLine.deletedAt, softDeleteCutoff)))
       .returning({ id: budgetLine.id });
+    // Jetons de widget expirés ou révoqués depuis plus de 30 jours.
+    const widgetTokens = await tx
+      .delete(widgetToken)
+      .where(
+        or(
+          lt(widgetToken.expiresAt, softDeleteCutoff),
+          lt(widgetToken.revokedAt, softDeleteCutoff),
+        ),
+      )
+      .returning({ id: widgetToken.id });
     return {
       sessions: sessions.length,
       verifications: verifications.length,
       auditLog: audits.length,
       transactions: transactions.length,
       budgetLines: budgetLines.length,
+      widgetTokens: widgetTokens.length,
     };
   });
 }

@@ -17,6 +17,7 @@ import {
 } from "./rate-limit";
 import { appRouter } from "./router";
 import { ExportTooLargeError, buildExport } from "./services/export";
+import { registerWidgetRoutes } from "./widget";
 import { RateLimitError } from "./trpc";
 import { exportInput } from "@krab/validation";
 import { TRPCError } from "@trpc/server";
@@ -39,7 +40,7 @@ function createSemaphore(max: number) {
   };
 }
 
-type AppEnv = { Variables: { clientIp: string | null } };
+export type AppEnv = { Variables: { clientIp: string | null } };
 
 /** Adresse de la connexion TCP ; `null` hors serveur Node (tests via app.request sans bindings). */
 function tcpRemoteAddress(c: Context): string | null {
@@ -220,6 +221,8 @@ export function createApp({
       exportSlots.release();
     }
   });
+
+  registerWidgetRoutes(app, { db, rateLimiter, tooManyRequests });
 
   // C1 : tentatives de connexion limitées par email, en plus de la limite par IP de Better Auth
   // (freine la force brute répartie sur de nombreuses adresses).

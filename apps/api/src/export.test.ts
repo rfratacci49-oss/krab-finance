@@ -360,6 +360,7 @@ suite("export Excel / CSV", () => {
           mutation: { windowMs: 60_000, max: 100 },
           login: { windowMs: 60_000, max: 100 },
           export: { windowMs: 60_000, max: 1 },
+          widget: { windowMs: 60_000, max: 100 },
         }),
       });
       const cookie = await signUp();
