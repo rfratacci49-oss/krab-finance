@@ -179,6 +179,7 @@ Chaque échéance est une `transaction` au statut `planned` portant `recurring_r
 ### Tables techniques
 
 - `audit_log` : `user_id`, `entity`, `entity_id`, `action`, `diff` (jsonb), `at` — historique des modifications (utile pour « consulter l'historique » d'un compte et pour le débogage des calculs).
+- `widget_token` : `user_id` (cascade), `token_hash` (SHA-256, unique ; le jeton n'est jamais stocké), `created_at`, `expires_at`, `revoked_at`, `last_used_at` — accès en lecture seule du widget de bureau. Migration : `0012_widget_token`.
 - `balance_snapshot` (optionnel, phase 3+) : solde par compte et par jour/mois pour les courbes d'évolution rapides.
 - _(Futur)_ `bank_connection`, `import_batch`, `notification_rule`, `device_push_token`.
 

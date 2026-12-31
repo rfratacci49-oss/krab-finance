@@ -10,6 +10,7 @@ import { EXPIRED_LOGIN_URL } from "@/lib/session";
 import { describeUserAgent } from "@/lib/user-agent";
 import { PageHeader } from "../page-header";
 import { DataSection } from "./data-section";
+import { WidgetSection } from "./widget-section";
 
 const SESSIONS_KEY = ["auth", "sessions"] as const;
 
@@ -182,6 +183,8 @@ export function SecurityView() {
           Un appareil que tu ne reconnais pas ? Déconnecte-le sans attendre.
         </p>
       </section>
+
+      <WidgetSection />
 
       <DataSection />
 

@@ -6,6 +6,10 @@ Toutes les évolutions notables sont consignées ici. Format : [Keep a Changelog
 
 ### Ajouté
 
+- Widget de bureau, en lecture seule :
+  - route `GET /api/widget/budget` : reste à dépenser et budget prévu du mois, rien d'autre, avec un jeton personnel ;
+  - page Sécurité : créer un jeton (affiché une seule fois, valable 180 jours) et le révoquer ;
+  - migration `0012_widget_token`.
 - Projets et enveloppes, dans le même onglet :
   - un **projet** vise un moment précis (dates, statut À venir / En cours / Terminé) ; une **enveloppe** est une réserve à utiliser n'importe quand (pas de dates, Disponible ou Archivée) ;
   - deux sections et deux boutons (« Nouveau projet », « Nouvelle enveloppe »), formulaire et fiche adaptés, champ Type pour passer de l'un à l'autre ;

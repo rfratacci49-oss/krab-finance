@@ -458,3 +458,21 @@ export const auditLog = pgTable(
   },
   (t) => [index().on(t.userId, t.entity, t.entityId)],
 );
+
+/**
+ * Jeton personnel d'un widget de bureau : lecture seule du budget du mois (GET /api/widget/budget),
+ * aucun autre accès. Seule l'empreinte SHA-256 est stockée ; le jeton n'est montré qu'à la création.
+ */
+export const widgetToken = pgTable(
+  "widget_token",
+  {
+    id: id(),
+    userId: owner(),
+    tokenHash: text().notNull().unique(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    revokedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.userId)],
+);

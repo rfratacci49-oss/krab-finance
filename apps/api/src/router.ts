@@ -8,6 +8,7 @@ import { projectRouter } from "./routers/project";
 import { recurringRouter } from "./routers/recurring";
 import { statsRouter } from "./routers/stats";
 import { transactionRouter } from "./routers/transaction";
+import { widgetTokenRouter } from "./routers/widget-token";
 import { protectedProcedure, publicProcedure, router } from "./trpc";
 
 export const appRouter = router({
@@ -26,6 +27,7 @@ export const appRouter = router({
   paymentMethod: paymentMethodRouter,
   recurring: recurringRouter,
   goal: goalRouter,
+  widgetToken: widgetTokenRouter,
   bankImport: bankImportRouter,
 });
 

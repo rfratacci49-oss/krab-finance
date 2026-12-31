@@ -20,7 +20,7 @@
  * implémenter `RateLimiter` sur un stockage partagé (Redis ou table PostgreSQL).
  */
 
-export type RateLimitKind = "query" | "mutation" | "login" | "export";
+export type RateLimitKind = "query" | "mutation" | "login" | "export" | "widget";
 
 export interface RateLimitRule {
   /** Durée de la fenêtre, en millisecondes. */
@@ -42,6 +42,8 @@ export const DEFAULT_RATE_LIMITS: Record<RateLimitKind, RateLimitRule> = {
   login: { windowMs: 15 * 60_000, max: 10 },
   /** Export Excel / CSV : requête coûteuse, 10 fichiers par minute. */
   export: { windowMs: 60_000, max: 10 },
+  /** Widget de bureau : par adresse avant la recherche du jeton, puis par jeton. */
+  widget: { windowMs: 60_000, max: 30 },
 };
 
 export const DEFAULT_MAX_KEYS = 50_000;
@@ -72,6 +74,7 @@ export function createRateLimiter(
     config.mutation.windowMs,
     config.login.windowMs,
     config.export.windowMs,
+    config.widget.windowMs,
   );
   // Map : ordre d'insertion = ordre d'utilisation (chaque accès réinsère la clé en fin de table).
   const buckets = new Map<string, Bucket>();

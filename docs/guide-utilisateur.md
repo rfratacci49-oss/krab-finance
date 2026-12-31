@@ -255,6 +255,7 @@ Les données se rafraîchissent quand tu reviens sur l'application et quand le r
 
 - **Session** : tu restes connecté jusqu'à 30 jours. Tu peux te déconnecter à tout moment (icône en haut sur le Web, **Réglages** sur mobile).
 - **Appareils connectés** : menu **Sécurité** sur le Web. Tu y vois tes sessions actives, tu peux déconnecter un appareil précis ou **Déconnecter les autres appareils** (téléphone perdu, ordinateur partagé). Par précaution, cette liste n'est visible que peu après une connexion : si on te le demande, reconnecte-toi.
+- **Widget de bureau** : **Sécurité → Créer un jeton** donne à un widget l'accès à deux montants, ton reste à dépenser et ton budget prévu du mois. Le jeton n'est affiché qu'une fois et expire au bout de 180 jours. Si tu perds ton ordinateur, révoque-le : déconnecter tes appareils ne suffit pas.
 - **Pas d'IBAN ni de numéro de carte** dans les noms, libellés ou commentaires. L'application ne t'en demande jamais.
 - Après trop de tentatives de connexion en peu de temps, l'application te demande de patienter avant de réessayer.
 

@@ -85,6 +85,13 @@
       "when": 1797843159637,
       "tag": "0011_budget_line_envelope",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798713854380,
+      "tag": "0012_widget_token",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import { loadEnv } from "./env";
 import { createRateLimiter, rateLimitConfigFor } from "./rate-limit";
 import { appRouter } from "./router";
 import { purgeExpiredData } from "./services/account-data";
+import { createWidgetToken } from "./services/widget-token";
 import type { Context } from "./trpc";
 
 const url = process.env.DATABASE_URL;
@@ -115,7 +116,8 @@ suite("données personnelles", () => {
       rrule: "FREQ=MONTHLY",
       startDate: "2026-01-01",
     });
-    return { userId, email, cookie, courant, expense, projet };
+    const widget = await createWidgetToken(db, userId);
+    return { userId, email, cookie, courant, expense, projet, widget };
   }
 
   /** Nombre de lignes rattachées à l'utilisateur, table par table. */
@@ -135,6 +137,7 @@ suite("données personnelles", () => {
       budgetGroup: schema.budgetGroup.userId,
       budgetPeriod: schema.budgetPeriod.userId,
       auditLog: schema.auditLog.userId,
+      widgetToken: schema.widgetToken.userId,
     } as const;
     const out: Record<string, number> = {};
     for (const [name, col] of Object.entries(byUser)) {
@@ -159,7 +162,7 @@ suite("données personnelles", () => {
   }
 
   it("account.exportData : toutes les données, montants en chaînes de centimes, sans secret", async () => {
-    const { userId, cookie, expense } = await userWithData();
+    const { userId, cookie, expense, widget } = await userWithData();
     const res = await app.request(
       `/trpc/account.exportData?input=${encodeURIComponent(JSON.stringify(superjson.serialize(undefined)))}`,
       { headers: { Cookie: cookie } },
@@ -195,7 +198,10 @@ suite("données personnelles", () => {
     expect(data.savingsGoals).toEqual([
       expect.objectContaining({ name: "Urgence", targetAmount: "300000" }),
     ]);
+    expect(data.widgetTokens).toHaveLength(1);
     const raw = JSON.stringify(data);
+    expect(raw).not.toContain(widget.token);
+    expect(raw).not.toMatch(/tokenHash/);
     expect(raw).not.toMatch(/"(token|password|accessToken|refreshToken)"/);
     expect(typeof data.exportedAt).toBe("string");
   });
@@ -330,7 +336,23 @@ suite("données personnelles", () => {
       .from(schema.account)
       .where(eq(schema.account.id, u.courant.id));
 
+    // Jetons de widget : révoqué depuis 31 jours (purgé) et depuis 29 jours (conservé).
+    const keptWidget = await createWidgetToken(db, u.userId, now);
+    for (const [id, days] of [
+      [u.widget.id, 31],
+      [keptWidget.id, 29],
+    ] as const)
+      await db
+        .update(schema.widgetToken)
+        .set({ revokedAt: new Date(now.getTime() - days * day), expiresAt: now })
+        .where(eq(schema.widgetToken.id, id));
+
     const result = await purgeExpiredData(db, now);
+    const widgetIds = await db
+      .select({ id: schema.widgetToken.id })
+      .from(schema.widgetToken)
+      .where(eq(schema.widgetToken.userId, u.userId));
+    expect(widgetIds).toEqual([{ id: keptWidget.id }]);
     expect(result.transactions).toBeGreaterThanOrEqual(1);
     expect(result.sessions).toBeGreaterThanOrEqual(1);
     expect(result.auditLog).toBeGreaterThanOrEqual(1);
